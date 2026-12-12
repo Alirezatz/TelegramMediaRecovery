@@ -13,6 +13,11 @@
     <ProjectReference Include="..\TelegramMediaRecovery.Core\TelegramMediaRecovery.Core.csproj" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.Skottie" />
+    <PackageReference Include="Svg.Skia" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TelegramMediaRecovery.Desktop.Tests" />
   </ItemGroup>
 
 </Project>

@@ -68,44 +68,61 @@ the command line tool and the library run anywhere .NET 10 runs.
 ### Desktop app
 
 ```powershell
-git clone https://github.com/<you>/TelegramMediaRecovery
+git clone https://github.com/Alirezatz/TelegramMediaRecovery.git
 cd TelegramMediaRecovery
 dotnet run --project src/TelegramMediaRecovery.Desktop
 ```
 
-1. Choose a `tdata` folder, a cache snapshot, or the Telegram Desktop directory. **Find local data** discovers common installs.
-2. Enter the local passcode if one is set, and click **Scan media**. Scanning builds a metadata catalog without exporting files.
-3. Browse thumbnails; filter by media type, known size, estimated cache date, or status. Select an item to preview it.
-4. Check the files you want, click **Export checked**, and choose a destination. Each export creates a new directory.
+The app follows the Windows display language by default. Chinese display languages use Simplified Chinese,
+and other display languages use English. Open **More options** in the top right to choose **Follow system**,
+**English**, or **简体中文**. The app remembers the selection and uses the displayed language for new HTML reports.
 
-JPEG, PNG, WebP and other images are decoded locally; `.tgs` stickers have an animated Lottie preview.
-Audio/video playback uses the Windows media decoder. If a format is unsupported, use the external-player button or export it.
-Only visible image thumbnails are loaded, with a bounded cache; selecting a video creates a disposable temporary preview file.
-Rapid scrolling prioritizes the latest visible thumbnails and cancels offscreen requests. Animated sticker
-preview uses a reusable pixel surface, and closing the app drains pending preview and recovery work.
-Resize the filter and preview panes by dragging their dividers. **Ctrl+F** focuses search; **Escape**
-cancels an active scan or export. Scan progress covers all cache databases in the selected data source.
+1. The app checks common local installations at startup and fills in the folder when it finds one source. Choose from the list if it finds several. If it finds none, use **Choose folder** or enter the path to a `tdata` directory, cache snapshot, or Telegram Desktop directory.
+2. Click **Scan media**. If unlocking fails, the source setup reveals the passcode field. You can also open **Local passcode** directly. A successful scan closes source setup and shows the source name. Hover over the name to see the full path. Use **Change source** to prepare another scan. The current list and its checked files stay available until a scan succeeds. Rescanning the same source restores the preview when its item is still visible.
+3. Use the filters alongside the results to check one or more media categories. Leave all categories unchecked to browse every type. Click a thumbnail or file icon to open its preview. You can also filter by detected format, usage, cache status, size, or estimated date. Choose **Auxiliary files only** under cache usage to find avatars and covers. Voice messages, round videos, and Telegram animations appear as extra choices when supported cache tags identify them.
+4. Check files in the list or preview. The checkbox in the file header checks or unchecks the visible rows. **Review checked** includes files hidden by regular browsing filters. **Export checked** uses the saved export location and creates a new subfolder for each export. Choose the location on your first export, or set it under **More options → Export folder**.
 
-The browser labels streamed-file completeness as unconfirmed unless gaps are already known. A decodable preview
-does not establish that the entire original survived. Dates are cache estimates, and saving restrictions remain
-unknown because the tool does not associate cache files with source messages.
-If Telegram evicts slices after scanning, export recalculates the available coverage and marks the output
-partial, including when a previously known trailing slice disappears.
+Under **Filters → Cache status**, **Skip files with gaps** keeps files whose completeness is unknown. **Verified cache only** also excludes those files. Both options apply while browsing, reviewing checks, and exporting. The footer shows the number of checked files skipped by the active option. Clear the status filter to bring those checks back into scope.
+
+JPEG, PNG, WebP and other images are decoded locally. A `.tgs` sticker opens on a still frame with play and pause controls.
+Videos with a readable Telegram document thumbnail show it in the list and selected preview. The app
+assembles the video file when you press **Play** or open it in an external player.
+Without a matching cached image, selecting a video shows an early paused frame when the Windows decoder can open it.
+Use **Play** to start playback.
+Audio and video use the Windows media decoder. If the preview fails, try the external-player button or export the file.
+Only visible image thumbnails are loaded, with a bounded cache. Audio and video previews use temporary files. The same file stays available for one minute after an external-open request, even when you change selections or close the app. The app retries deletion while the file is in use and resumes pending cleanup on the next launch.
+Rapid scrolling prioritizes the latest visible thumbnails. Leaving **Files** in a narrow window cancels queued thumbnail work while retaining decoded thumbnails for the return trip. Animated stickers pause while the app is minimized and resume if they were playing. Closing the app drains pending preview and recovery work.
+Drag the dividers to resize the docked filters and preview. In a narrow window, switch between **Files** and **Preview** alongside the filters. Playback controls stay above the scrolling preview.
+**Ctrl+F** focuses search, **Space** toggles the check on a focused result row, and **Enter** opens its preview in a narrow window.
+Open **Diagnostics** from **More options** or from the scan error indicator to see scan details and the activity log. **Escape** dismisses the popup or cancels an active scan or export.
+
+For streamed files, preview shows a coverage bar when there is evidence of missing data. Some media
+headers declare data beyond the last cached byte. **Skip files with gaps** excludes those files too.
+When cached bytes are continuous and the original end is unconfirmed, the preview shows the byte count.
+Dates are cache estimates. Saving restrictions remain unknown.
+Export checks the current cache again. With **Skip files with gaps**, files that lost slices after the scan
+are listed in the skipped report. When partial export is allowed, recovered files with gaps are marked
+partial, including streams whose previously known trailing slices disappeared.
+If a previously checked file becomes unreadable, clear the cache-status filter to retry it.
+Previewing or exporting it again updates its status when the bytes become available.
+Reopening a video with a cached cover can recheck missing data without creating a temporary playback file.
+If a temporary audio or video file is removed or truncated, reopen the row to rebuild the preview.
+For a document without an embedded preview, opening the row again checks the cached bytes
+without creating a temporary document.
 Export failures are also listed in `skipped.csv` alongside the manifests and HTML report.
 
-The initial browser lists indexed, checksum-verified media. The CLI retains its existing orphan-scan options.
+The browser catalog contains indexed, checksum-verified media. The CLI retains its existing orphan-scan options.
 
-**Cache usage** separates main photo/document media, profile/group/channel pictures, thumbnails/covers,
-stickers/emoji and unknown roles. **Hide avatars and thumbnails** hides the recognized auxiliary roles while keeping
-unknown files visible. These labels use Telegram's encoded cache keys and sticker tags, not a guess
-based on small file size or square dimensions. A logo sent as a normal photo remains photo media;
-photo caches may also contain multiple size variants. The preview explains the classification, and
-CSV/JSON exports retain it in `cache_usage` / `CacheUsage`.
+The **Media categories** checkboxes use the recovered format and Telegram's cache markers. **Images**
+includes GIF files and recognized images whose cache role is unknown. **Stickers & emoji** includes tagged
+images and videos along with TGS animations. Recognized auxiliary items are hidden by default.
+To browse thumbnails as separate files, choose **Thumbnails / covers** under **Cache usage**.
+The original cache role appears in file details and in `cache_usage` / `CacheUsage` in CSV and JSON exports.
 
 ### Command line
 
 ```powershell
-dotnet run --project src/TelegramMediaRecovery.Cli -- --tdata "D:\Telegram Desktop\tdata" --out "D:\recovered" --html
+dotnet run --project src/TelegramMediaRecovery.Cli -- --tdata "D:\Telegram Desktop\tdata" --out "D:\recovered" --min-coverage 1 --json --html
 ```
 
 Or publish a single self-contained executable:
@@ -117,7 +134,8 @@ dotnet publish src/TelegramMediaRecovery.Cli -c Release -r win-x64 --self-contai
 ```
 tmr --tdata <path> [options]
 
-  --tdata <path>        tdata folder (default: ./tdata when it holds key_datas)
+  --lang <en|zh-CN>     display language (default: en)
+  --tdata <path>        tdata folder (tries ./tdata first, then near the executable)
   --passcode <text>     local passcode (default: empty)
   --out <dir>           output folder (default: ./recovered)
   --account <name>      only this account; repeatable (user_data, user_data#2, ...)
@@ -125,13 +143,13 @@ tmr --tdata <path> [options]
   --kind <list>         image,animation,video,audio,document
   --min-size <size>     skip smaller values, e.g. 4KB, 512K, 1MB
   --max-size <size>     skip larger values
-  --min-coverage <0..1> minimum cached share of a streamed file (default 0.05)
+  --min-coverage <0..1> minimum coverage of the known stream span (default 0.05)
   --require-header      only write streamed files whose header slice survived
   --keep-unknown        also write unrecognised content as .bin
   --no-orphans          skip the unreferenced-file scan
   --no-hash             do not compute SHA-256 (faster, no de-duplication)
-  --no-partial-suffix   do not mark incomplete files with .partial
-  --dated-names         prefix file names with the estimated date
+  --no-partial-suffix   omit .partial for outputs with known gaps
+  --dated-names         prefix file names with the estimated date when known
   --live-version-only   ignore older cache version folders
   --limit <n>           stop after n files per database
   --threads <n>         worker threads (default: CPU count, capped at 4)
@@ -141,17 +159,37 @@ tmr --tdata <path> [options]
   -h, --help            usage
 ```
 
+`--kind` filters whole categories. GIF files belong to `image`, and the alias `--kind gif` selects
+the entire image category. Use `animation` for recognized TGS stickers.
+
+Size limits include both endpoints. The CLI and desktop round fractional minimums up and fractional
+maximums down to whole bytes. For example, `1.1KB` as a minimum requires at least 1127 bytes.
+The CLI treats `--max-size 0` as unlimited and rejects positive maximums smaller than one byte.
+
 The passcode can also come from the `TMR_PASSCODE` environment variable, which is the convenient option for
-scripts and CI. Set `TMR_VERBOSE=1` for per-file logging.
+scripts and CI. Set `TMR_VERBOSE=1` to write each saved path and size or skipped item and reason
+to standard error when the extraction report is ready.
+Use `--option=value` for a literal value that starts with `--` or has the form of a short option.
+
+Run `tmr --lang zh-CN --help` for Simplified Chinese help. The switch also applies to console progress,
+the recovery summary, and HTML reports created with `--html`.
+
+Media and report write failures produce exit code `1`. Cancellation through report publication produces
+exit code `130`. Completed files and the available reports are preserved in both cases.
 
 ---
 
 ## Output layout
 
+Choose an output directory outside the source `tdata`. The CLI writes directly to a new or empty
+`--out` directory. If the directory already contains files or folders, or another recovery run is using it,
+the CLI creates a new `recovery-*` subdirectory for the files and reports. The summary prints the
+directory used for the run.
+
 ```
 recovered/
 ├─ manifest.csv                 one row per recovered file, with the exact cache key it came from
-├─ manifest.json                the same data, diffable and scriptable
+├─ manifest.json                recovered files and per-item skip reasons in one document
 ├─ skipped.csv                  every value that was considered but not written, with the reason
 ├─ index.html                   offline gallery (with --html / in the app)
 └─ <account>/<database>/<kind>/
@@ -160,18 +198,59 @@ recovered/
    └─ user_data/media_cache/videos/000001.mp4
 ```
 
-Streams that were only partially cached are written with a `.partial` infix (`000001.mp4.partial`), because
-their gaps are filled with zeros exactly the way the player would see them.
+Streams with known gaps carry a `.partial` marker. The CLI writes `000001.mp4.partial` by default.
+The desktop writes `000001.partial.mp4` so the exported file keeps its media extension.
+Missing ranges inside the written file read as zeros. A known gap can extend beyond the last byte written.
 
 `manifest.csv` columns:
 
 ```
 account, database, source, key_high, key_low, place, version, stored_size,
-size, coverage, kind, extension, mime, sha256, fragments, partial, date, output
+size, coverage, kind, extension, mime, sha256, fragments, partial, date, output,
+cache_usage, original_length_unknown, minimum_expected_size, tail_layout_uncertain,
+inspection_limited, cached_ranges, missing_ranges, unverified_ranges
 ```
 
-`source` is `binlog` for values found through the index, or `orphan` for files recovered by the
-unreferenced-file scan. `key_high`/`key_low`/`place` are enough to find the exact cache entry again.
+`source` is `binlog` for files found through regular index entries, `binlog-fallback` when recovery
+uses a supplemental entry for the file or any of its fragments, and `orphan` for files found by the
+unreferenced-file scan. The key identifies the file. For a stream, `place`, `version` and `stored_size`
+describe the verified fragment that supplied the earliest recovered byte. The date is the latest
+estimated access among the fragments that verified. The fragment count, date and source label
+include verified fragments whose ranges overlap completely. For orphans, the date comes from the source
+place file's last modification time. Their exported bytes can include up to 15 bytes of storage padding.
+The manifest marks the original length as unknown and reports a coverage lower bound that excludes possible
+padding. A supported header can establish the stream's minimum expected size. When the requested coverage is
+only possible by counting bytes that may be padding, the stream is skipped with an unverified coverage reason.
+The partial-file suffix still marks known missing spans.
+For streamed media, `size` is the exported file length. `minimum_expected_size` includes evidence
+from indexed slices and supported media headers. `coverage` is the number of cached bytes divided
+by this lower bound. `partial` marks known gaps, including missing tails. An original file can have
+more data after a completely cached span, as indicated by `original_length_unknown`. The report records an
+unresolved choice of slice layout in `tail_layout_uncertain`.
+
+The byte ranges use zero-based offsets and lengths in the selected file layout.
+
+- `cached_ranges` lists bytes backed by the cache. Adjacent parts are merged, and overlapping parts count once.
+- `missing_ranges` lists holes in the known minimum span, including any known missing tail beyond the file size.
+- `unverified_ranges` records readable bytes that may be storage padding in an orphan. These ranges can extend beyond the known minimum span.
+- `inspection_limited` marks when the container inspection could only check part of the available structure. When `tail_layout_uncertain` is set, the reported offsets use the selected slice interpretation.
+
+Each CSV range uses `offset:length`, with `|` between ranges. JSON uses arrays of objects with `Offset`
+and `Length`. Both formats use `[]` for a known empty range list. When byte coverage could not be
+evaluated, the CSV coverage evidence cells are blank and JSON omits the evidence fields.
+`skipped.csv` and the JSON `Skipped` array include each skip reason and the coverage evidence available
+at the time of the decision. JSON records an unknown skipped size as `null` and keeps the aggregate skip
+counts under `Summary`. Coverage describes byte availability in the known span. Playback depends on
+whether the media can be decoded.
+
+The HTML report opens with counts for saved and skipped entries and files with gaps. Media links show
+the exported file names. When CSV is enabled, the report links to the manifest and any skipped entries.
+The gallery previews up to 400 files per account, database and media category. The totals and
+manifests include all saved files. Database details are available for exports that provide index statistics.
+
+Unknown cache dates appear as **Unknown date** in the desktop preview and HTML report, a blank `date`
+in CSV, and `null` in JSON `Date`. The desktop excludes these entries from date ranges and places
+them last in both date sort orders.
 
 ---
 
@@ -179,11 +258,11 @@ unreferenced-file scan. `key_high`/`key_low`/`place` are enough to find the exac
 
 | | |
 |---|---|
-| **Layouts** | Modern multi-account (`key_datas`) and the legacy pre-multi-account (`<hash>/maps`) key file |
+| **Layouts** | Modern multi-account key files (`key_datas`), including Argon2id and scrypt passcode wraps, and legacy pre-multi-account key files (`<hash>/maps`) |
 | **Local key sizes** | 256-byte and 64-byte (`EncryptionKey::kSize` and `kSize_v2`) |
-| **Databases** | `cache` and `media_cache` for every `user_data#N` account |
+| **Databases** | `cache` and `media_cache` for default `user_data[#N]` accounts and named `-key` profiles with their matching local keys |
 | **Binlog records** | `Store`, `StoreWithTime`, `MultiStore`, `MultiRemove`, `MultiAccess`; automatic detection of official 3-byte and wide 24-byte `EntrySize` layouts |
-| **Cache versions** | the live `version` folder plus any older folders that still hold a binlog |
+| **Cache versions** | indexed generations and surviving place files in numeric folders, including folders whose binlog is gone |
 | **Streamed media** | contiguous slices, complex part maps, and "good headers" with the first slice folded in |
 | **Formats** | JPEG, PNG, GIF, WebP, BMP, TIFF, ICO, AVIF, HEIC, SVG, MP4/MOV/3GP/M4V, Matroska, WebM, MPEG, MP3, AAC, OGG, Opus, FLAC, WAV, Lottie `.tgs`, gzip, PDF, ZIP, 7z, RAR, TTF/OTF/WOFF/WOFF2 |
 | **Also** | files that no binlog entry references any more (the orphan scan) |
@@ -196,9 +275,10 @@ unreferenced-file scan. `key_high`/`key_low`/`place` are enough to find the exac
 immediately, and can be killed in between, so an account accumulates readable files that no log mentions.
 The orphan scan (on by default) finds them; the TDEF header hash proves each one is genuinely yours.
 
-**Cut down on mostly-missing videos.** A video whose body was evicted comes back as a multi-gigabyte file
-of zeros. `--min-coverage` (or the slider in the app) sets the share that has to be cached before a stream
-is written at all; `--require-header` additionally demands the slice that holds the container index.
+**Choose the minimum stream coverage.** Use `--min-coverage 1` for exports that require every byte
+of the known span and reject streams whose available container structure could not be checked.
+Use `--min-coverage 0.05` to salvage fragments with at least 5% of the known span cached. This is also
+the CLI default. Add `--require-header` when the export also requires a verified, indexed header slice.
 
 **Do it faster.** `--no-hash` skips SHA-256 and de-duplication, which is the single biggest cost on a large
 account. `--no-orphans` skips the directory walk.
@@ -213,8 +293,8 @@ whole binlog, stays readable. Closing Telegram Desktop first still gives a more 
 ## How it works
 
 ```
-passcode ──SHA512(salt|p|salt)+PBKDF2-HMAC-SHA512×100000──▶ passcode key
-passcode key ──AES-256-IGE, SHA1 msgKey check──▶ 256-byte local key
+passcode ──Argon2id, scrypt, or PBKDF2 according to the key file──▶ passcode key
+passcode key ──AES-256-IGE, SHA1 msgKey check──▶ local key
 local key ──AES-256-CTR, per-file 64-byte salt──▶ TDEF payloads
                                              ├─ binlog  → key → place → size → XXH32
                                              └─ place files → media bytes
@@ -291,8 +371,9 @@ tell you which key file failed.
 does not know. The version number is printed; add support by extending `CacheRecordLayout`.
 
 **A file came out as `.bin`.** The cache stores raw bytes with no metadata, so a value with no recognised
-signature is genuinely unidentifiable. `--keep-unknown` keeps such values instead of skipping them, and
-`skipped.csv` records the first bytes of everything that was dropped.
+signature is genuinely unidentifiable. Use `--keep-unknown` to save these values.
+`skipped.csv` records why each item was skipped. Its size field is blank when the length could
+not be read, and a measured empty payload is recorded as zero.
 
 **Everything is `.partial`.** The cache only holds slices that were actually downloaded. Raise
 `--min-coverage` to skip them, or lower it to keep whatever is there.

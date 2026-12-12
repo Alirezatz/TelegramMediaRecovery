@@ -2,25 +2,27 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using TelegramMediaRecovery.Core.Crypto;
 
 namespace TelegramMediaRecovery.Desktop;
 
 internal static class SourceDiscovery
 {
-    public static IReadOnlyList<string> Find()
+    public static IReadOnlyList<string> Find(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Add(string? root)
         {
             if (string.IsNullOrWhiteSpace(root)) { return; }
-            var data = File.Exists(Path.Combine(root, "key_datas")) ? root : Path.Combine(root, "tdata");
-            if (File.Exists(Path.Combine(data, "key_datas"))) { paths.Add(Path.GetFullPath(data)); }
+            if (LocalKeyLoader.FindDataDirectory(root, cancellationToken) is { } data) { paths.Add(data); }
         }
         Add(AppContext.BaseDirectory);
         Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Telegram Desktop"));
         Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "64Gram"));
         foreach (var name in new[] { "Telegram", "64Gram" })
         {
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (var process in Process.GetProcessesByName(name))
             {
                 using (process)
@@ -33,6 +35,7 @@ internal static class SourceDiscovery
         var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
         foreach (var name in new[] { "Telegram Desktop", "64Gram" })
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var shortcut = Path.Combine(programs, name, "Telegram.lnk");
             if (!File.Exists(shortcut)) { continue; }
             object? shell = null;
