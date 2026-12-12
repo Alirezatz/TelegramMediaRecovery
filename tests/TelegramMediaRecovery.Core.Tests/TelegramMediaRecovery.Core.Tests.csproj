@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\TelegramMediaRecovery.Cli\TelegramMediaRecovery.Cli.csproj" />
     <ProjectReference Include="..\..\src\TelegramMediaRecovery.Core\TelegramMediaRecovery.Core.csproj" />
   </ItemGroup>
 

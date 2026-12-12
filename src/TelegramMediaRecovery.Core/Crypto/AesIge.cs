@@ -22,6 +22,8 @@ namespace TelegramMediaRecovery.Core.Crypto;
 /// </remarks>
 public static class AesIge
 {
+    internal const int KeySize = 32;
+
     /// <summary>IGE needs two 16-byte registers, i.e. a 32-byte IV.</summary>
     public const int IvSize = 32;
 
@@ -29,24 +31,15 @@ public static class AesIge
     public const int BlockSize = 16;
 
     /// <summary>Decrypts a payload whose length is a multiple of 16.</summary>
-    public static byte[] Decrypt(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> key, ReadOnlySpan<byte> iv)
-    {
-        var output = new byte[ciphertext.Length];
-        Process(ciphertext, output, key, iv, decrypt: true);
-        return output;
-    }
+    public static byte[] Decrypt(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> key, ReadOnlySpan<byte> iv) =>
+        Process(ciphertext, key, iv, decrypt: true);
 
     /// <summary>Encrypts a payload whose length is a multiple of 16.</summary>
-    public static byte[] Encrypt(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> key, ReadOnlySpan<byte> iv)
-    {
-        var output = new byte[plaintext.Length];
-        Process(plaintext, output, key, iv, decrypt: false);
-        return output;
-    }
+    public static byte[] Encrypt(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> key, ReadOnlySpan<byte> iv) =>
+        Process(plaintext, key, iv, decrypt: false);
 
-    private static void Process(
+    private static byte[] Process(
         ReadOnlySpan<byte> input,
-        Span<byte> output,
         ReadOnlySpan<byte> key,
         ReadOnlySpan<byte> iv,
         bool decrypt)
@@ -63,52 +56,49 @@ public static class AesIge
                 nameof(input));
         }
 
-        var keyBytes = new byte[32];
-        key.Slice(0, Math.Min(key.Length, 32)).CopyTo(keyBytes);
+        if (key.Length != KeySize)
+        {
+            throw new ArgumentException($"AES-256-IGE needs a {KeySize}-byte key, got {key.Length}.", nameof(key));
+        }
 
         using var aes = Aes.Create();
         aes.Mode = CipherMode.ECB;
         aes.Padding = PaddingMode.None;
-        aes.Key = keyBytes;
-
-        // IGE genuinely needs both permutations: D() when decrypting, E() when encrypting.
-        using var decBlock = aes.CreateDecryptor();
-        using var encBlock = aes.CreateEncryptor();
-        var block = decrypt ? decBlock : encBlock;
+        aes.SetKey(key);
+        using var block = decrypt ? aes.CreateDecryptor() : aes.CreateEncryptor();
 
         var chained = new byte[BlockSize];
         var transformed = new byte[BlockSize];
-        var outputBlock = new byte[BlockSize];
-
-        var iv0 = iv.Slice(0, BlockSize).ToArray();
-        var iv1 = iv.Slice(BlockSize, BlockSize).ToArray();
-
-        for (var offset = 0; offset < input.Length; offset += BlockSize)
+        var output = new byte[input.Length];
+        Span<byte> registers = stackalloc byte[IvSize];
+        iv.CopyTo(registers);
+        // The IV stores the previous ciphertext first and the previous plaintext second.
+        var previousInput = decrypt ? registers[..BlockSize] : registers[BlockSize..];
+        var previousOutput = decrypt ? registers[BlockSize..] : registers[..BlockSize];
+        try
         {
-            var current = input.Slice(offset, BlockSize);
-
-            // XOR with the register that depends on the direction.
-            Xor(current, decrypt ? iv1 : iv0, chained);
-            block.TransformBlock(chained, 0, BlockSize, transformed, 0);
-
-            if (decrypt)
+            for (var offset = 0; offset < input.Length; offset += BlockSize)
             {
-                Xor(transformed, iv0, outputBlock);
-                current.CopyTo(iv0);
+                var current = input.Slice(offset, BlockSize);
+                var destination = output.AsSpan(offset, BlockSize);
+                Xor(current, previousOutput, chained);
+                block.TransformBlock(chained, 0, BlockSize, transformed, 0);
+                Xor(transformed, previousInput, destination);
+                current.CopyTo(previousInput);
+                destination.CopyTo(previousOutput);
             }
-            else
-            {
-                Xor(transformed, iv1, outputBlock);
-                outputBlock.CopyTo(iv0);
-                current.CopyTo(iv1);
-            }
-
-            if (decrypt)
-            {
-                outputBlock.CopyTo(iv1);
-            }
-
-            outputBlock.CopyTo(output.Slice(offset, BlockSize));
+            return output;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(output);
+            throw;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(registers);
+            CryptographicOperations.ZeroMemory(chained);
+            CryptographicOperations.ZeroMemory(transformed);
         }
     }
 

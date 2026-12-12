@@ -1,3 +1,5 @@
+using TelegramMediaRecovery.Core.Crypto;
+
 namespace TelegramMediaRecovery.Core.Cache;
 
 /// <summary>
@@ -5,6 +7,15 @@ namespace TelegramMediaRecovery.Core.Cache;
 /// </summary>
 public sealed class CacheDatabase(string account, string name, string path)
 {
+    private readonly LocalKey? _localKey;
+
+    internal CacheDatabase(CacheDatabase database, LocalKey localKey) : this(database.Account, database.Name, database.Path)
+    {
+        _localKey = localKey;
+    }
+
+    internal LocalKey LocalKey => _localKey ?? throw new InvalidOperationException("The cache database has no associated local key.");
+
     /// <summary>Account folder name, e.g. <c>user_data</c> or <c>user_data#3</c>.</summary>
     public string Account { get; } = account;
 
@@ -27,8 +38,11 @@ public sealed class CacheDatabase(string account, string name, string path)
     /// <summary>Reads the <c>version</c> file, or <c>null</c> when it is missing/unreadable.</summary>
     public int? ReadVersion() => CacheVersionStore.ReadVersion(Path);
 
-    /// <summary>All numeric version folders that hold a binlog, newest name first.</summary>
+    /// <summary>All indexed generations in recovery order, starting with the marked generation when indexed.</summary>
     public IReadOnlyList<CacheVersion> Versions() => CacheVersionStore.EnumerateVersions(Path);
+
+    /// <summary>Selected generations with a binlog, using the same live-generation policy as extraction.</summary>
+    public IReadOnlyList<CacheVersion> Versions(bool includeOldVersions) => CacheVersionStore.EnumerateVersions(Path, includeOldVersions);
 
     /// <summary>Reads the <c>version</c> marker, or <c>null</c> when it is missing.</summary>
     public int? Version => ReadVersion();

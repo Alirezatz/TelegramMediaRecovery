@@ -12,8 +12,9 @@ public sealed class StreamingMemoryTests
     public void PlansRetainOnlyRangesNotDecryptedValues()
     {
         var references = new List<WeakReference<byte[]>>();
+        var checksum = XxHash32.Compute(new byte[StreamingLayout.InSlice]);
         var entries = Enumerable.Range(1, 8).Select(n => new CacheEntry(new CacheKey(0x10000, 0x10000UL + (ulong)n),
-            PlaceId.Empty, StreamingLayout.InSlice, 0, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0)).ToArray();
+            PlaceId.Empty, StreamingLayout.InSlice, checksum, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0)).ToArray();
         var plan = StreamedFilePlanner.BuildPlan(entries, _ =>
         {
             var bytes = new byte[StreamingLayout.InSlice];
@@ -72,11 +73,13 @@ public sealed class StreamingMemoryTests
         }
         fixture.Add("media_cache", new CacheKey(0x10000, 0x10000), map.ToArray());
         fixture.Add("media_cache", new CacheKey(0x10000, 0x10001), body);
+        var tail = new byte[3 * 1024 * 1024];
+        fixture.Add("media_cache", new CacheKey(0x10000, 0x10002), tail);
         fixture.Commit();
         using var session = new RecoverySession(fixture.Source);
         var item = Assert.Single(session.Scan().Items);
         var written = Assert.Single(session.Export([item], fixture.Output).Report.Items);
-        var expected = (byte[])body.Clone();
+        byte[] expected = [.. body, .. tail];
         expected.AsSpan(128 * 1024, 64 * 1024).Fill(33);
         expected.AsSpan(192 * 1024, 64 * 1024).Fill(11);
         Assert.Equal(expected, File.ReadAllBytes(written.OutputPath!));
@@ -85,11 +88,44 @@ public sealed class StreamingMemoryTests
     }
 
     [Fact]
+    public void AdtsHeaderSplitAcrossTwoSlicesDoesNotReopenTheFirstSlice()
+    {
+        // A 4093-byte tag places the first three bytes of one frame header before the 8 MiB boundary.
+        const int frameLength = 4096;
+        const int tagLength = frameLength - 3;
+        var bytes = new byte[StreamingLayout.MaxOnlyInHeader + tagLength - 1];
+        ReadOnlySpan<byte> tag = [.. "ID3"u8, 3, 0, 0, 0, 0, 0x1f, 0x73];
+        tag.CopyTo(bytes);
+        ReadOnlySpan<byte> header = [0xff, 0xf1, 0x50, 0x82, 0, 0x1f, 0xfc];
+        for (var offset = tagLength; offset < bytes.Length; offset += frameLength)
+        {
+            header.CopyTo(bytes.AsSpan(offset));
+        }
+
+        var first = bytes.AsMemory(0, StreamingLayout.InSlice);
+        var last = bytes.AsMemory(StreamingLayout.InSlice);
+        var entries = new[] { Entry(1, first), Entry(2, last) };
+        var opened = new HashSet<CacheKey>();
+        var plan = StreamedFilePlanner.BuildPlan(entries, entry =>
+        {
+            Assert.True(opened.Add(entry.Key));
+            return entry == entries[0] ? first : last;
+        });
+
+        Assert.Equal(bytes.Length, plan.CachedBytes);
+        Assert.Equal(bytes.Length + 1, plan.MinimumExpectedSize);
+        Assert.True(plan.HasGaps);
+
+        static CacheEntry Entry(ulong slice, Memory<byte> data) => new(new CacheKey(0x10000, 0x10000 + slice),
+            PlaceId.Empty, data.Length, XxHash32.Compute(data.Span), 0, default, default, 0);
+    }
+
+    [Fact]
     public void WriterCancellationRemovesOnlyItsOwnFile()
     {
         using var fixture = new RecoveryFixture();
         var bytes = RecoveryFixture.Bitmap(11);
-        var entry = new CacheEntry(new CacheKey(1, 0), PlaceId.Empty, bytes.Length, 0, 0,
+        var entry = new CacheEntry(new CacheKey(1, 0), PlaceId.Empty, bytes.Length, XxHash32.Compute(bytes), 0,
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, 0);
         var plan = StreamedFilePlanner.BuildPlan([entry], _ => bytes);
         var existing = Path.Combine(fixture.Root, "existing.bmp");

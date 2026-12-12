@@ -1,4 +1,7 @@
 
+using System.Globalization;
+using TelegramMediaRecovery.Core.Reporting;
+
 namespace TelegramMediaRecovery.Core.Tests;
 
 /// <summary>
@@ -12,7 +15,42 @@ public sealed class EndToEndTests : IDisposable
         Path.GetTempPath(),
         "tmr-tests-" + Guid.NewGuid().ToString("N")[..8]);
 
+    private string Source => Path.Combine(_root, "tdata");
     private LocalKey _key = null!;
+
+    [Fact]
+    public void HumanReadableReportsUseTheLocalDayAndCsvRecordsTheOffset()
+    {
+        using var fixture = new RecoveryFixture();
+        var clock = new DateTime(2025, 5, 2, 0, 30, 0);
+        var local = new DateTimeOffset(clock, TimeZoneInfo.Local.GetUtcOffset(clock));
+        var stored = local.ToOffset(TimeSpan.FromHours(local.Offset.TotalHours > -13 ? -14 : 14));
+        Assert.NotEqual(local.Date, stored.Date);
+        var report = new ExtractionReport
+        {
+            OutputDirectory = fixture.Output,
+            Databases = [],
+            Counters = new ExtractionCounters(),
+            Skipped = [],
+            Items = [new ExtractedItem
+            {
+                Account = "user_data",
+                Database = "cache",
+                Source = "binlog",
+                Key = new CacheKey(1, 2),
+                Place = "00000000000001",
+                Format = MediaSniffer.Detect(RecoveryFixture.Bitmap(5)),
+                Date = stored,
+            }],
+        };
+
+        RecoveryReportWriter.Write(report);
+
+        var timestamp = local.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
+        Assert.Contains(timestamp, File.ReadAllText(Path.Combine(fixture.Output, "manifest.csv")));
+        var date = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Contains($"&middot; {date}</p>", File.ReadAllText(Path.Combine(fixture.Output, "index.html")));
+    }
 
     [Fact]
     public void ARoundTripFolderYieldsEveryValue()
@@ -30,7 +68,7 @@ public sealed class EndToEndTests : IDisposable
             ScanOrphans = true,
             WriteHtmlReport = true,
             WriteJsonManifest = true,
-        }).Run(_root, _key);
+        }).Run(Source, _key);
 
         Assert.Equal(2, report.Databases.Count);
 
@@ -66,7 +104,7 @@ public sealed class EndToEndTests : IDisposable
         _key = new LocalKey(RandomBytes(256));
         WriteTdata([Jpeg(2048)], null);
 
-        var versionPath = Path.Combine(_root, "user_data", "cache", "0");
+        var versionPath = Path.Combine(Source, "user_data", "cache", "0");
         var victim = Directory.GetFiles(versionPath, "*", SearchOption.AllDirectories)
             .First(f => !Path.GetFileName(f).StartsWith("binlog", StringComparison.Ordinal));
 
@@ -78,9 +116,10 @@ public sealed class EndToEndTests : IDisposable
         {
             OutputDirectory = Path.Combine(_root, "out2"),
             ScanOrphans = false,
-        }).Run(_root, _key);
+        }).Run(Source, _key);
 
         Assert.Equal(0, report.Counters.FilesWritten);
+        Assert.Equal(SkipReason.WrongLocalKey, Assert.Single(report.Skipped).Reason);
     }
 
     [Fact]
@@ -95,10 +134,35 @@ public sealed class EndToEndTests : IDisposable
             OutputDirectory = Path.Combine(_root, "out3"),
             Accounts = ["user_data#2"],
             ScanOrphans = false,
-        }).Run(_root, _key);
+        }).Run(Source, _key);
 
         Assert.All(report.Items, static item => Assert.Equal("user_data#2", item.Account));
         Assert.Single(report.Items);
+    }
+
+    [Fact]
+    public void HtmlGalleryEncodesAccountPathsAndLinksOnlyToReportsItWrote()
+    {
+        _key = new LocalKey(RandomBytes(256));
+        WriteTdata([Jpeg(2048)], null, account: "user_data#2");
+        var report = new ExtractionEngine(new ExtractionOptions
+        {
+            OutputDirectory = Path.Combine(_root, "html-only"),
+            ScanOrphans = false,
+            WriteManifest = false,
+            WriteHtmlReport = true,
+        }).Run(Source, _key);
+
+        var file = Assert.Single(report.Items);
+        Assert.Contains("user_data#2/", file.RelativePath);
+        var html = File.ReadAllText(Path.Combine(report.OutputDirectory, "index.html"));
+        var link = file.RelativePath.Replace("#", "%23", StringComparison.Ordinal);
+        Assert.Contains($"href=\"{link}\"", html);
+        Assert.Contains($"src=\"{link}\"", html);
+        Assert.Contains("<details><summary>Databases", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("href=\"manifest.csv\"", html);
+        Assert.DoesNotContain("href=\"skipped.csv\"", html);
+        Assert.False(File.Exists(Path.Combine(report.OutputDirectory, "manifest.csv")));
     }
 
     [Fact]
@@ -112,7 +176,7 @@ public sealed class EndToEndTests : IDisposable
         {
             OutputDirectory = Path.Combine(_root, "out4"),
             ScanOrphans = false,
-        }).Run(_root, _key);
+        }).Run(Source, _key);
 
         Assert.Single(report.Items);
         Assert.Equal(1, report.Counters.Duplicates);
@@ -143,11 +207,11 @@ public sealed class EndToEndTests : IDisposable
     /// </summary>
     private void WriteTdata(IReadOnlyList<byte[]> photos, byte[]? video, string account = "user_data")
     {
-        Directory.CreateDirectory(_root);
+        Directory.CreateDirectory(Source);
         WriteKeyDatas();
 
-        WriteCache(Path.Combine(_root, account, "cache"), photos);
-        WriteMediaCache(Path.Combine(_root, account, "media_cache"), video);
+        WriteCache(Path.Combine(Source, account, "cache"), photos);
+        WriteMediaCache(Path.Combine(Source, account, "media_cache"), video);
     }
 
     private void WriteKeyDatas()
@@ -160,7 +224,7 @@ public sealed class EndToEndTests : IDisposable
         payload.AddRange(BigEndianArray(keyBlob));
         payload.AddRange(BigEndianArray(RandomBytes(64)));
 
-        File.WriteAllBytes(Path.Combine(_root, "key_datas"), TdfContainer.Write(1_002_000, [.. payload]));
+        File.WriteAllBytes(Path.Combine(Source, "key_datas"), TdfContainer.Write(1_002_000, [.. payload]));
     }
 
     private void WriteCache(string databasePath, IReadOnlyList<byte[]> photos)
@@ -294,8 +358,11 @@ public sealed class EndToEndTests : IDisposable
     private static byte[] Mp4(int length)
     {
         var data = new byte[length];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(data, 16);
         "ftypisom"u8.CopyTo(data.AsSpan(4));
-        Random.Shared.NextBytes(data.AsSpan(8));
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16), length - 16);
+        "mdat"u8.CopyTo(data.AsSpan(20));
+        Random.Shared.NextBytes(data.AsSpan(24));
         return data;
     }
 

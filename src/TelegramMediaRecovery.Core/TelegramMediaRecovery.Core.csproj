@@ -17,7 +17,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" GeneratePathProperty="true" />
+    <InternalsVisibleTo Include="tmr" />
+    <InternalsVisibleTo Include="TelegramMediaRecovery" />
     <InternalsVisibleTo Include="TelegramMediaRecovery.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PkgBouncyCastle_Cryptography)' != ''">
+    <None Include="$(PkgBouncyCastle_Cryptography)/LICENSE.md" Link="LICENSE.BouncyCastle.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
 </Project>

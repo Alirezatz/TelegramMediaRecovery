@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TelegramMediaRecovery.Core\TelegramMediaRecovery.Core.csproj" />
+    <InternalsVisibleTo Include="TelegramMediaRecovery.Core.Tests" />
   </ItemGroup>
 
 </Project>

@@ -25,25 +25,29 @@ public sealed class WrongKeyException : Exception
 /// <code>
 /// [0:4]     "TDEF"          (this is also the base::FileLock::kSkipBytes region)
 /// [4:68]    salt, 64 bytes, stored in clear
-/// [68:116]  encrypted header: uint32 format | uint32 reserved
+/// [68:116]  encrypted header: uint8 format | 24 reserved bits | uint32 reserved
 ///                            | uint64 appVersion | 32-byte SHA256 checksum
 ///                            (48 bytes = 3 CTR blocks)
 /// [116:..]  encrypted payload, CTR counter continuing from block 3
 /// </code>
 /// The header checksum is <c>SHA256(localKey || salt || format || reserved ||
-/// appVersion)</c>. Checking it is what lets the tool tell "this file is mine"
-/// from "this file is noise" before writing anything to disk.
+/// appVersion)</c>. The reader checks the checksum and the format byte before reading the payload.
 /// <para>
 /// The payload length on disk is always rounded up to a 16-byte multiple; the
 /// surplus bytes are random padding added by <c>File::writeWithPadding()</c>.
 /// </para>
+/// <para>Perform reads sequentially on each instance because they share a file cursor.</para>
 /// </remarks>
 public sealed class TdefFile : IDisposable
 {
+    private const int MagicSize = 4;
     private const int SaltSize = StorageEncryptionKey.SaltSize;
-    private const int HeaderRestSize = 48;
-    private const long PayloadOffset = 4 + SaltSize + HeaderRestSize;
-    private const long HeaderBlocks = 3;
+    private const int HeaderFieldsSize = 16;
+    private const int HeaderRestSize = HeaderFieldsSize + SHA256.HashSizeInBytes;
+    private const long PayloadOffset = MagicSize + SaltSize + HeaderRestSize;
+    private const long HeaderBlocks = HeaderRestSize / AesCtrCipher.BlockSize;
+    private const byte SupportedFormat = 0;
+    private const int LockViolation = unchecked((int)0x80070021); // HRESULT_FROM_WIN32(ERROR_LOCK_VIOLATION)
 
     private readonly FileStream _stream;
     private readonly byte[] _ctrKey;
@@ -62,25 +66,42 @@ public sealed class TdefFile : IDisposable
     public string Path => _stream.Name;
 
     /// <summary>
-    /// True when a running client still holds this file open. Telegram Desktop
-    /// locks exactly the first four bytes (the <c>TDEF</c> magic) with
-    /// <c>LockFile</c> for as long as a database is open, so everything we need
-    /// &mdash; the salt at offset 4, the encrypted header and the payload &mdash;
-    /// stays readable and a recovery run does not require quitting the app first.
-    /// Only the magic check is skipped in that case.
+    /// True when reading the magic encountered a Windows byte-range lock.
+    /// The reader still validated the encrypted header.
     /// </summary>
     public bool IsLocked { get; private init; }
 
-    /// <summary>Number of payload bytes physically stored (block aligned).</summary>
+    /// <summary>Length of the readable stored payload, including padding in its last complete block.</summary>
     public long PayloadSize { get; }
+
+    internal int IncompleteTailBytes { get; private init; }
+
+    /// <summary>An unindexed value can end anywhere in its final 16-byte storage block.</summary>
+    internal static long MinimumUnpaddedLength(long physicalSize) =>
+        physicalSize >= AesCtrCipher.BlockSize ? physicalSize - (AesCtrCipher.BlockSize - 1) : 0;
+
+    internal DateTimeOffset LastWriteTime()
+    {
+        try { return File.GetLastWriteTimeUtc(_stream.SafeFileHandle); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return default; }
+    }
 
     /// <summary>
     /// Opens a TDEF file and validates its header against <paramref name="key"/>.
     /// </summary>
     /// <exception cref="WrongKeyException">The local key does not open this file.</exception>
-    public static TdefFile Open(string path, LocalKey key)
-    {
-        var stream = new FileStream(
+    public static TdefFile Open(string path, LocalKey key) => Open(OpenForReading(path), key, path);
+
+    /// <summary>Index replay can use the intact blocks before an interrupted append.</summary>
+    internal static TdefFile OpenIndex(string path, LocalKey key) =>
+        OpenVerified(OpenForReading(path), key, path, allowIncompleteTail: true)!;
+
+    /// <summary>Recognizes and validates a possible orphan through the same file handle.</summary>
+    internal static TdefFile? OpenOrphan(string path, LocalKey key) =>
+        OpenVerified(OpenForReading(path), key, path, ignoreNonContainer: true);
+
+    private static FileStream OpenForReading(string path) =>
+        new(
             path,
             FileMode.Open,
             FileAccess.Read,
@@ -88,185 +109,189 @@ public sealed class TdefFile : IDisposable
             bufferSize: 4096,
             FileOptions.RandomAccess);
 
+    internal static TdefFile Open(FileStream stream, LocalKey key, string path) =>
+        OpenVerified(stream, key, path)!;
+
+    private static TdefFile? OpenVerified(FileStream stream, LocalKey key, string path,
+        bool allowIncompleteTail = false, bool ignoreNonContainer = false)
+    {
+        byte[]? ctrKey = null;
+        byte[]? baseIv = null;
         try
         {
             var locked = false;
-            var magic = new byte[4];
+            var hasMagic = false;
+            Span<byte> magic = stackalloc byte[MagicSize];
             try
             {
-                stream.ReadExactly(magic, 0, magic.Length);
-                if (!magic.AsSpan().SequenceEqual("TDEF"u8))
-                {
-                    throw new InvalidDataException($"Missing TDEF magic: {path}");
-                }
+                hasMagic = stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length
+                    && magic.SequenceEqual("TDEF"u8);
             }
-            catch (IOException)
+            catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == LockViolation)
             {
                 // The four magic bytes are locked by a live client; the rest is
                 // readable, so carry on without the check.
                 locked = true;
             }
+            if (!locked && !hasMagic)
+            {
+                if (!ignoreNonContainer) { throw new InvalidDataException($"Missing TDEF magic: {path}"); }
+                stream.Dispose();
+                return null;
+            }
 
-            var salt = new byte[SaltSize];
-            stream.Seek(4, SeekOrigin.Begin);
-            stream.ReadExactly(salt, 0, salt.Length);
+            Span<byte> salt = stackalloc byte[SaltSize];
+            stream.Seek(MagicSize, SeekOrigin.Begin);
+            stream.ReadExactly(salt);
 
-            var encryptedHeader = new byte[HeaderRestSize];
-            stream.ReadExactly(encryptedHeader, 0, encryptedHeader.Length);
+            Span<byte> header = stackalloc byte[HeaderRestSize];
+            stream.ReadExactly(header);
 
             var crypto = new StorageEncryptionKey(key);
-            var ctrKey = crypto.DeriveCtrKey(salt);
-            var baseIv = crypto.DeriveCtrIv(salt);
+            ctrKey = crypto.DeriveCtrKey(salt);
+            baseIv = crypto.DeriveCtrIv(salt);
+            using (var cipher = new AesCtrCipher(ctrKey, baseIv)) { cipher.Transform(header); }
 
-            var header = DecryptWithCtr(ctrKey, baseIv, firstBlock: 0, encryptedHeader, copy: true);
-
-            var storedChecksum = header.AsSpan(16, 32);
-            var expectedChecksum = SHA256.HashData(Concat(key.Span, salt, header.AsSpan(0, 16)));
-            if (!CryptographicOperations.FixedTimeEquals(storedChecksum, expectedChecksum))
+            if (!VerifyHeaderChecksum(key.Span, salt, header))
             {
                 throw new WrongKeyException(
                     $"TDEF header checksum mismatch: {path} was not written with this local key.");
             }
+            if (header[0] != SupportedFormat)
+            {
+                throw new InvalidDataException($"Unsupported TDEF format {header[0]}: {path}");
+            }
 
             var payloadSize = stream.Length - PayloadOffset;
-            if (payloadSize < 0 || (payloadSize % 16) != 0)
+            var incompleteTail = (int)(payloadSize % AesCtrCipher.BlockSize);
+            if (payloadSize < 0 || (!allowIncompleteTail && incompleteTail != 0))
             {
                 throw new InvalidDataException(
                     $"TDEF payload of {path} is {payloadSize} bytes, which is not block aligned.");
             }
 
-            return new TdefFile(stream, ctrKey, baseIv, payloadSize) { IsLocked = locked };
+            return new TdefFile(stream, ctrKey, baseIv, payloadSize - incompleteTail)
+            {
+                IsLocked = locked,
+                IncompleteTailBytes = incompleteTail,
+            };
         }
         catch
         {
+            CryptographicOperations.ZeroMemory(ctrKey.AsSpan());
+            CryptographicOperations.ZeroMemory(baseIv.AsSpan());
             stream.Dispose();
             throw;
         }
     }
 
-    /// <summary>Reads the whole payload into memory.</summary>
-    public byte[] ReadAll()
-    {
-        var result = new byte[PayloadSize];
-        if (result.Length > 0)
-        {
-            _stream.Position = PayloadOffset;
-            ReadExactly(result);
-            DecryptWithCtr(_ctrKey, _baseIv, HeaderBlocks, result);
-        }
+    /// <summary>Reads the stored payload into memory, including padding.</summary>
+    public byte[] ReadAll() => ReadAll(CancellationToken.None);
 
-        return result;
-    }
+    /// <summary>Reads the stored payload with cancellation between bounded batches.</summary>
+    public byte[] ReadAll(CancellationToken cancellationToken) => ReadAllocated(0, PayloadSize, cancellationToken);
 
     /// <summary>
-    /// Reads <paramref name="length"/> logical bytes starting at
-    /// <paramref name="offset"/> inside the payload and drops the block padding.
+    /// Reads up to <paramref name="length"/> stored payload bytes starting at
+    /// <paramref name="offset"/>, stopping at the end of the readable payload.
     /// </summary>
     public byte[] Read(long offset, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
 
-        if (length == 0 || offset >= PayloadSize)
-        {
-            return [];
-        }
-
-        var wanted = (int)Math.Min(length, PayloadSize - offset);
-        var prefix = (int)(offset % 16);
-        var buffer = new byte[prefix + wanted];
-        _stream.Seek(PayloadOffset + offset - prefix, SeekOrigin.Begin);
-        ReadExactly(buffer);
-        DecryptWithCtr(_ctrKey, _baseIv, HeaderBlocks + (offset / 16), buffer);
-
-        return prefix == 0 ? buffer : buffer[prefix..];
+        var start = Math.Min(offset, PayloadSize);
+        return ReadAllocated(start, Math.Min(length, PayloadSize - start), CancellationToken.None);
     }
 
-    /// <summary>Reads a logical value into reusable memory. The offset must be block aligned; the length need not be.</summary>
+    /// <summary>Fills the destination from the given byte offset. The entire range must fit in the stored payload.</summary>
     public void Read(long offset, Span<byte> destination, CancellationToken cancellationToken = default)
     {
-        if (offset < 0 || offset % 16 != 0 || offset + destination.Length > PayloadSize)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (offset < 0 || offset > PayloadSize - destination.Length)
         {
-            throw new ArgumentOutOfRangeException(nameof(offset));
+            throw new ArgumentOutOfRangeException(nameof(offset),
+                $"Range {offset}+{destination.Length} exceeds the {PayloadSize}-byte payload.");
         }
         cancellationToken.ThrowIfCancellationRequested();
-        _stream.Seek(PayloadOffset + offset, SeekOrigin.Begin);
-        _stream.ReadExactly(destination);
-        using var cipher = new AesCtrCipher(_ctrKey, _baseIv);
-        cipher.Transform(destination, HeaderBlocks + offset / 16, cancellationToken);
+        if (destination.IsEmpty) { return; }
+
+        const int BlockSize = AesCtrCipher.BlockSize;
+        var prefix = (int)(offset % BlockSize);
+        var firstLength = prefix == 0 ? 0 : Math.Min(destination.Length, BlockSize - prefix);
+        Span<byte> firstBlock = stackalloc byte[prefix + firstLength];
+        var remaining = destination[firstLength..];
+        var blockIndex = HeaderBlocks + offset / BlockSize;
+        try
+        {
+            _stream.Seek(PayloadOffset + offset - prefix, SeekOrigin.Begin);
+            ReadCiphertext(firstBlock, cancellationToken);
+            ReadCiphertext(remaining, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var cipher = new AesCtrCipher(_ctrKey, _baseIv);
+            if (!firstBlock.IsEmpty)
+            {
+                cipher.Transform(firstBlock, blockIndex, cancellationToken);
+                firstBlock[prefix..].CopyTo(destination);
+                blockIndex++;
+            }
+            cipher.Transform(remaining, blockIndex, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        finally { CryptographicOperations.ZeroMemory(firstBlock); }
     }
 
-    /// <summary>
-    /// Decrypts into a caller-supplied buffer. The buffer length must be a
-    /// multiple of 16 and the range must fit inside <see cref="PayloadSize"/>.
-    /// </summary>
+    /// <summary>Fills the array from the given byte offset. The entire range must fit in the stored payload.</summary>
     public void Read(long offset, byte[] destination)
     {
         ArgumentNullException.ThrowIfNull(destination);
-
-        if (destination.Length == 0)
-        {
-            return;
-        }
-
-        if ((destination.Length % 16) != 0)
-        {
-            throw new ArgumentException("Destination length must be a multiple of 16.", nameof(destination));
-        }
-
-        if (offset < 0 || offset + destination.Length > PayloadSize)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(offset),
-                $"Range {offset}+{destination.Length} exceeds the {PayloadSize}-byte payload.");
-        }
-
-        _stream.Seek(PayloadOffset + offset, SeekOrigin.Begin);
-        ReadExactly(destination);
-        DecryptWithCtr(_ctrKey, _baseIv, HeaderBlocks + (offset / 16), destination);
+        Read(offset, destination.AsSpan());
     }
 
-    private void ReadExactly(byte[] buffer)
+    private byte[] ReadAllocated(long offset, long length, CancellationToken cancellationToken)
     {
-        var total = 0;
-        while (total < buffer.Length)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (length > Array.MaxLength)
         {
-            var read = _stream.Read(buffer, total, buffer.Length - total);
-            if (read == 0)
-            {
-                throw new EndOfStreamException(
-                    $"Unexpected end of TDEF file after {total} of {buffer.Length} bytes.");
-            }
-
-            total += read;
+            throw new InvalidDataException($"Requested TDEF range is too large for one array: {Path}");
         }
-    }
-
-    private static byte[] DecryptWithCtr(
-        byte[] ctrKey,
-        byte[] baseIv,
-        long firstBlock,
-        byte[] buffer,
-        bool copy = false)
-    {
-        if (buffer.Length == 0)
-        {
-            return buffer;
-        }
-
-        var target = copy ? (byte[])buffer.Clone() : buffer;
-        using var cipher = new AesCtrCipher(ctrKey, baseIv);
-        cipher.Transform(target, firstBlock);
-        return target;
-    }
-
-    private static byte[] Concat(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, ReadOnlySpan<byte> c)
-    {
-        var result = new byte[a.Length + b.Length + c.Length];
-        a.CopyTo(result);
-        b.CopyTo(result.AsSpan(a.Length));
-        c.CopyTo(result.AsSpan(a.Length + b.Length));
+        byte[] result = length == 0 ? [] : new byte[(int)length];
+        Read(offset, result.AsSpan(), cancellationToken);
         return result;
+    }
+
+    private void ReadCiphertext(Span<byte> destination, CancellationToken cancellationToken)
+    {
+        const int BatchSize = 256 * 1024;
+        while (!destination.IsEmpty)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = Math.Min(destination.Length, BatchSize);
+            _stream.ReadExactly(destination[..count]);
+            destination = destination[count..];
+        }
+    }
+
+    private static bool VerifyHeaderChecksum(ReadOnlySpan<byte> key, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> header)
+    {
+        Span<byte> buffer = stackalloc byte[LocalKey.LegacyKeySize + SaltSize + HeaderFieldsSize];
+        var input = buffer[..(key.Length + salt.Length + HeaderFieldsSize)];
+        Span<byte> expected = stackalloc byte[SHA256.HashSizeInBytes];
+        try
+        {
+            key.CopyTo(input);
+            salt.CopyTo(input[key.Length..]);
+            header[..HeaderFieldsSize].CopyTo(input[(key.Length + salt.Length)..]);
+            SHA256.HashData(input, expected);
+            return CryptographicOperations.FixedTimeEquals(header[HeaderFieldsSize..], expected);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(input);
+            CryptographicOperations.ZeroMemory(expected);
+        }
     }
 
     /// <inheritdoc />
@@ -278,6 +303,8 @@ public sealed class TdefFile : IDisposable
         }
 
         _disposed = true;
+        CryptographicOperations.ZeroMemory(_ctrKey);
+        CryptographicOperations.ZeroMemory(_baseIv);
         _stream.Dispose();
     }
 }

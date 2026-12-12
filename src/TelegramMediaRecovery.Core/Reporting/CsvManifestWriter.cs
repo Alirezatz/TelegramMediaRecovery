@@ -8,12 +8,7 @@ namespace TelegramMediaRecovery.Core.Reporting;
 /// Writes <c>manifest.csv</c>: one row per recovered file, with everything needed
 /// to trace it back to the exact cache entry it came from.
 /// </summary>
-/// <remarks>
-/// Columns:
-/// <c>account, database, source, key_high, key_low, place, version, stored_size,
-/// size, coverage, kind, extension, mime, sha256, fragments, partial, date,
-/// output, cache_usage</c>.
-/// </remarks>
+/// <seealso cref="Header"/>
 public static class CsvManifestWriter
 {
     /// <summary>Header row of the CSV file.</summary>
@@ -37,11 +32,19 @@ public static class CsvManifestWriter
         "partial",
         "date",
         "output",
-        "cache_usage");
+        "cache_usage",
+        "original_length_unknown",
+        "minimum_expected_size",
+        "tail_layout_uncertain",
+        "inspection_limited",
+        "cached_ranges",
+        "missing_ranges",
+        "unverified_ranges");
 
     /// <summary>Formats one item as a CSV row.</summary>
     public static string ToCsvRow(ExtractedItem item)
     {
+        var evidence = item.CoverageEvidence;
         return string.Join(
             ',',
             Quote(item.Account),
@@ -53,22 +56,32 @@ public static class CsvManifestWriter
             item.Version.ToString(CultureInfo.InvariantCulture),
             item.StoredSize.ToString(CultureInfo.InvariantCulture),
             item.Size.ToString(CultureInfo.InvariantCulture),
-            item.Coverage.ToString("0.000", CultureInfo.InvariantCulture),
+            item.Coverage.ToString("R", CultureInfo.InvariantCulture),
             Quote(item.Format.Kind.ToString()),
             Quote(item.Format.Extension),
             Quote(item.Format.MimeType),
             Quote(item.Sha256 ?? string.Empty),
             item.FragmentCount.ToString(CultureInfo.InvariantCulture),
             item.IsPartial ? "1" : "0",
-            Quote(item.Date.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)),
+            Quote(item.CacheDate?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? string.Empty),
             Quote(item.RelativePath),
-            Quote(item.CacheUsage.ToString()));
+            Quote(item.CacheUsage.ToString()),
+            item.OriginalLengthUnknown ? "1" : "0",
+            item.MinimumExpectedSize.ToString(CultureInfo.InvariantCulture),
+            item.TailLayoutUncertain ? "1" : "0",
+            FormatFlag(evidence?.InspectionLimited),
+            FormatRanges(evidence?.CachedRanges),
+            FormatRanges(evidence?.MissingRanges),
+            FormatRanges(evidence?.UnverifiedRanges));
     }
 
     /// <summary>Writes the manifest.</summary>
-    public static void WriteCsv(string path, ExtractionReport report)
+    public static void WriteCsv(string path, ExtractionReport report) =>
+        StagedFile.Replace(path, output => WriteCsv(output, report));
+
+    internal static void WriteCsv(Stream output, ExtractionReport report)
     {
-        using var writer = new StreamWriter(path, append: false, new UTF8Encoding(false));
+        using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
         writer.WriteLine(Header);
         foreach (var item in report.Items)
         {
@@ -77,12 +90,17 @@ public static class CsvManifestWriter
     }
 
     /// <summary>Writes the skips to a second CSV, for "why is my photo missing?" debugging.</summary>
-    public static void WriteSkippedCsv(string path, ExtractionReport report)
+    public static void WriteSkippedCsv(string path, ExtractionReport report) =>
+        StagedFile.Replace(path, output => WriteSkippedCsv(output, report));
+
+    internal static void WriteSkippedCsv(Stream output, ExtractionReport report)
     {
-        using var writer = new StreamWriter(path, append: false, new UTF8Encoding(false));
-        writer.WriteLine("reason,account,database,key,place,size,detail");
+        using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+        writer.WriteLine("reason,account,database,key,place,size,detail,coverage,original_length_unknown,minimum_expected_size,"
+            + "tail_layout_uncertain,inspection_limited,cached_ranges,missing_ranges,unverified_ranges");
         foreach (var item in report.Skipped)
         {
+            var evidence = item.CoverageEvidence;
             writer.WriteLine(string.Join(
                 ',',
                 Quote(item.Reason.ToString()),
@@ -90,11 +108,33 @@ public static class CsvManifestWriter
                 Quote(item.Database),
                 Quote(item.Key.ToString()),
                 Quote(item.Place),
-                item.Size.ToString(CultureInfo.InvariantCulture),
-                Quote(item.Detail ?? string.Empty)));
+                item.HasKnownSize ? item.Size.ToString(CultureInfo.InvariantCulture) : string.Empty,
+                Quote(item.Detail ?? string.Empty),
+                evidence?.Coverage.ToString("R", CultureInfo.InvariantCulture),
+                FormatFlag(evidence?.OriginalLengthUnknown),
+                evidence?.MinimumExpectedSize.ToString(CultureInfo.InvariantCulture),
+                FormatFlag(evidence?.TailLayoutUncertain),
+                FormatFlag(evidence?.InspectionLimited),
+                FormatRanges(evidence?.CachedRanges),
+                FormatRanges(evidence?.MissingRanges),
+                FormatRanges(evidence?.UnverifiedRanges)));
         }
     }
 
+    private static string FormatRanges(IReadOnlyList<RecoveryByteRange>? ranges) => ranges switch
+    {
+        null => string.Empty,
+        { Count: 0 } => "[]",
+        _ => string.Join('|', ranges.Select(static range => string.Create(CultureInfo.InvariantCulture, $"{range.Offset}:{range.Length}"))),
+    };
+
+    private static string FormatFlag(bool? value) => value switch
+    {
+        true => "1",
+        false => "0",
+        _ => string.Empty,
+    };
+
     private static string Quote(string value) =>
-        value.IndexOfAny([',', '"', '\n']) < 0 ? value : '"' + value.Replace("\"", "\"\"") + '"';
+        value.IndexOfAny([',', '"', '\r', '\n']) < 0 ? value : '"' + value.Replace("\"", "\"\"") + '"';
 }

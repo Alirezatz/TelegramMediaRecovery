@@ -48,8 +48,15 @@ public static class StreamingLayout
     /// </summary>
     public const int MaxSlices = 0x1FF;
 
+    // 64Gram can vary the part size while keeping the same slice span.
+    internal const int LargePartSize = 1024 * 1024;
+    internal const long MaximumStreamSize = (long)MaxSlices * InSlice;
+    internal static ReadOnlySpan<int> NativePartSizes => [PartSize, LargePartSize];
+    internal static long SliceOffset(int sliceNumber) => Math.Max(0L, sliceNumber - 1L) * InSlice;
+
     /// <summary>Rounds a byte count up to the next part boundary.</summary>
-    public static int RoundUpToPart(long size) => (int)((size + PartSize - 1) / PartSize * PartSize);
+    /// <exception cref="OverflowException">The rounded byte count does not fit in an <see cref="int"/>.</exception>
+    public static int RoundUpToPart(long size) => checked((int)((size + PartSize - 1) / PartSize * PartSize));
 
     /// <summary>
     /// <c>MaxSliceSize(sliceNumber, size)</c> for a known total file size; used to

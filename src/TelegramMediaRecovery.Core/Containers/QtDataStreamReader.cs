@@ -33,56 +33,50 @@ public ref struct QtDataStreamReader
     /// <summary>Number of bytes still available.</summary>
     public int Remaining => _data.Length - _position;
 
-    /// <summary>Reads one length-prefixed byte array (a <c>QByteArray</c>).</summary>
-    public byte[] ReadByteArray()
+    /// <summary>Reads one length-prefixed <c>QByteArray</c> and returns a copy.</summary>
+    public byte[] ReadByteArray() => ReadByteArraySpan().ToArray();
+
+    /// <summary>Reads a slice of the input. A truncated array leaves the cursor at the length prefix.</summary>
+    internal ReadOnlySpan<byte> ReadByteArraySpan()
     {
-        if (Remaining < 4)
+        var length = PeekUInt32("QByteArray length prefix");
+        var start = _position + sizeof(uint);
+        if (length == uint.MaxValue)
         {
-            throw new InvalidDataException("Truncated QByteArray length prefix.");
+            _position = start;
+            return ReadOnlySpan<byte>.Empty;
         }
 
-        var length = BinaryPrimitives.ReadUInt32BigEndian(_data.Slice(_position, 4));
-        _position += 4;
-
-        if (length == 0xFFFFFFFF)
-        {
-            return [];
-        }
-
-        if (length > Remaining)
+        var available = _data.Length - start;
+        if (length > available)
         {
             throw new InvalidDataException(
-                $"Truncated QByteArray: header says {length} bytes, {Remaining} available.");
+                $"Truncated QByteArray: header says {length} bytes, {available} available.");
         }
 
-        var result = _data.Slice(_position, (int)length).ToArray();
-        _position += (int)length;
-        return result;
+        _position = start + (int)length;
+        return _data.Slice(start, (int)length);
     }
 
     /// <summary>Reads a big-endian <c>quint32</c>.</summary>
-    public uint ReadUInt32()
-    {
-        if (Remaining < 4)
-        {
-            throw new InvalidDataException("Truncated quint32.");
-        }
+    public uint ReadUInt32() => ReadUInt32("quint32");
 
-        var value = BinaryPrimitives.ReadUInt32BigEndian(_data.Slice(_position, 4));
-        _position += 4;
+    /// <summary>Reads a big-endian <c>qint32</c>.</summary>
+    public int ReadInt32() => unchecked((int)ReadUInt32("qint32"));
+
+    private uint ReadUInt32(string field)
+    {
+        var value = PeekUInt32(field);
+        _position += sizeof(uint);
         return value;
     }
 
-    /// <summary>Reads a big-endian <c>qint32</c>.</summary>
-    public int ReadInt32()
+    private uint PeekUInt32(string field)
     {
-        if (Remaining < 4)
+        if (Remaining < sizeof(uint))
         {
-            throw new InvalidDataException("Truncated qint32.");
+            throw new InvalidDataException($"Truncated {field}.");
         }
-
-        var value = BinaryPrimitives.ReadInt32BigEndian(_data.Slice(_position, 4));
-        _position += 4;
-        return value;
+        return BinaryPrimitives.ReadUInt32BigEndian(_data[_position..]);
     }
 }

@@ -1,3 +1,7 @@
+using System.Globalization;
+using TelegramMediaRecovery.Core.Cache;
+using TelegramMediaRecovery.Core.Extraction;
+using TelegramMediaRecovery.Core.Localization;
 using TelegramMediaRecovery.Core.Media;
 
 namespace TelegramMediaRecovery.Cli;
@@ -72,50 +76,80 @@ public sealed class CommandLineArguments
     public bool ShowHelp { get; private set; }
 
     /// <summary>Parses the raw argument vector.</summary>
-    public static CommandLineArguments Parse(string[] args)
+    public static CommandLineArguments Parse(string[] args) => Parse(args, null);
+
+    internal static CommandLineArguments Parse(string[] args, Action<UiLanguage>? selectLanguage)
     {
         var result = new CommandLineArguments();
+        var options = ReadOptions(args);
+        var requested = options.LastOrDefault(option => option.Name == "--lang").Value;
+        selectLanguage?.Invoke(ParseLanguage(requested) ?? UiLanguage.English);
 
-        for (var i = 0; i < args.Length; i++)
+        foreach (var option in options)
         {
-            var arg = args[i];
-            switch (arg)
+            string Value(bool allowEmpty = false)
             {
+                var value = option.Value;
+                if (value is null || (!allowEmpty && string.IsNullOrWhiteSpace(value)))
+                {
+                    throw new CommandLineException(new UiMessage("CliMissingValue", option.Name));
+                }
+                return value;
+            }
+
+            switch (option.Name)
+            {
+                case "--lang":
+                    var language = Value();
+                    _ = ParseLanguage(language) ?? throw new CommandLineException(new UiMessage("CliUnsupportedLanguage", language));
+                    break;
                 case "-h" or "--help":
                     result.ShowHelp = true;
                     break;
                 case "--tdata":
-                    result.TdataPath = Next(args, ref i, arg);
+                    result.TdataPath = Value();
                     break;
                 case "--passcode":
-                    result.Passcode = Next(args, ref i, arg);
+                    result.Passcode = Value(allowEmpty: true);
                     break;
                 case "--out":
                 case "--output":
-                    result.OutputDirectory = Next(args, ref i, arg);
+                    result.OutputDirectory = Value();
                     break;
                 case "--account":
-                    result.Accounts.Add(Next(args, ref i, arg));
+                    result.Accounts.Add(Value());
                     break;
                 case "--db":
-                    result.Databases.Add(Next(args, ref i, arg));
+                    var database = Value();
+                    if (!CacheDatabaseLocator.IsDatabaseName(database))
+                    {
+                        throw new CommandLineException(new UiMessage("CliUnknownDatabase", database));
+                    }
+                    result.Databases.Add(database);
                     break;
                 case "--kind":
-                    foreach (var name in Next(args, ref i, arg).Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    var kinds = Value().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (kinds.Length == 0) { throw new CommandLineException(new UiMessage("CliMissingValue", option.Name)); }
+                    foreach (var name in kinds)
                     {
                         result.Kinds.Add(ParseKind(name));
                     }
 
                     break;
                 case "--min-size":
-                    result.MinimumSize = ParseSize(Next(args, ref i, arg));
+                    result.MinimumSize = ParseSize(Value(), Core.ByteSize.Bound.Minimum);
                     break;
                 case "--max-size":
-                    result.MaximumSize = ParseSize(Next(args, ref i, arg));
+                    result.MaximumSize = ParseSize(Value(), Core.ByteSize.Bound.MaximumWithUnlimitedZero);
                     break;
                 case "--min-coverage":
-                    result.MinimumCoverage = double.Parse(
-                        Next(args, ref i, arg), System.Globalization.CultureInfo.InvariantCulture);
+                    var coverage = Value();
+                    if (!double.TryParse(coverage, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction)
+                        || !ExtractionOptions.IsValidMinimumCoverage(fraction))
+                    {
+                        throw new CommandLineException(new UiMessage("CliInvalidCoverage", coverage));
+                    }
+                    result.MinimumCoverage = fraction;
                     break;
                 case "--require-header":
                     result.RequireStreamHeader = true;
@@ -145,84 +179,91 @@ public sealed class CommandLineArguments
                     result.HtmlReport = true;
                     break;
                 case "--limit":
-                    result.Limit = int.Parse(Next(args, ref i, arg));
+                    result.Limit = ParseCount(option.Name, Value());
                     break;
                 case "--threads":
-                    result.Threads = int.Parse(Next(args, ref i, arg));
+                    result.Threads = ParseCount(option.Name, Value());
                     break;
                 case "--list":
                     result.ListOnly = true;
                     break;
                 default:
-                    throw new CommandLineException($"unknown option {arg}");
+                    throw new CommandLineException(new UiMessage("CliUnknownOption", option.Name));
             }
         }
 
+        if (!Core.ByteSize.IsValidRange(result.MinimumSize, result.MaximumSize == 0 ? null : result.MaximumSize))
+        {
+            throw new CommandLineException(new UiMessage("InvalidSizeRange"));
+        }
+
+        // "all" and "any" include every kind even when combined with a narrower filter.
+        if (result.Kinds.Contains(MediaKind.Unknown)) { result.Kinds.Clear(); }
         return result;
     }
 
     /// <summary>Parses a human-readable size such as <c>5MB</c> or <c>512K</c>.</summary>
-    public static long ParseSize(string text) =>
-        Core.ByteSize.TryParse(text, out var bytes)
+    public static long ParseSize(string text) => ParseSize(text, Core.ByteSize.Bound.Maximum);
+
+    private static long ParseSize(string text, Core.ByteSize.Bound bound) =>
+        Core.ByteSize.TryParse(text, out var bytes, bound) && bytes >= 0
             ? bytes
-            : throw new CommandLineException($"cannot parse size '{text}'");
+            : throw new CommandLineException(new UiMessage("CliInvalidSize", text));
+
+    private static int ParseCount(string option, string value) =>
+        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count >= 0
+            ? count : throw new CommandLineException(new UiMessage("CliInvalidCount", option, value));
 
     /// <summary>Writes the usage text.</summary>
-    public static void WriteHelp(SystemConsole console)
-    {
-        console.Out("""
-            tmr - recover cached media from a Telegram Desktop / 64Gram tdata folder
-
-            Usage:
-              tmr --tdata <path> [options]
-
-            Options:
-              --tdata <path>        tdata folder (default: ./tdata when it holds key_datas)
-              --passcode <text>     local passcode (default: empty)
-              --out <dir>           output folder (default: ./recovered)
-              --account <name>      only this account; repeatable (e.g. user_data, user_data#2)
-              --db <name>           cache | media_cache; repeatable
-              --kind <list>         image,animation,video,audio,document (comma separated)
-              --min-size <size>     skip smaller values, e.g. 4KB, 512K, 1MB
-              --max-size <size>     skip larger values
-              --min-coverage <0..1> minimum cached share of a streamed file (default 0.05)
-              --require-header      only write streamed files whose header slice survived
-              --keep-unknown        also write unrecognised content as .bin
-              --no-orphans          skip the unreferenced-file scan
-              --no-hash             do not compute SHA-256 (faster, no de-duplication)
-              --no-partial-suffix   do not mark incomplete files with .partial
-              --dated-names         prefix file names with the estimated date
-              --live-version-only   ignore older cache version folders
-              --limit <n>           stop after n files per database
-              --threads <n>         worker threads (default: CPU count, capped at 4)
-              --json                also write manifest.json
-              --html                also write index.html
-              --list                print an inventory and exit
-              -h, --help            this text
-
-            The tdata folder is only ever read. Nothing inside it is created,
-            renamed or deleted.
-            """);
-    }
+    public static void WriteHelp(SystemConsole console) => console.Out(console.Text["CliHelp"]);
 
     private static MediaKind ParseKind(string name) => name.ToLowerInvariant() switch
     {
-        "image" or "images" or "photo" or "photos" => MediaKind.Image,
-        "animation" or "animations" or "gif" => MediaKind.Animation,
+        "image" or "images" or "photo" or "photos" or "gif" => MediaKind.Image,
+        "animation" or "animations" => MediaKind.Animation,
         "video" or "videos" => MediaKind.Video,
         "audio" or "voice" => MediaKind.Audio,
         "document" or "documents" or "file" => MediaKind.Document,
         "any" or "all" => MediaKind.Unknown,
-        _ => throw new CommandLineException($"unknown media kind '{name}'"),
+        _ => throw new CommandLineException(new UiMessage("CliUnknownKind", name)),
     };
 
-    private static string Next(string[] args, ref int index, string option)
+    private static UiLanguage? ParseLanguage(string? value) => value?.ToLowerInvariant() switch
     {
-        if (index + 1 >= args.Length)
-        {
-            throw new CommandLineException($"{option} needs a value");
-        }
+        "en" or "en-us" => UiLanguage.English,
+        "zh" or "zh-cn" or "zh-hans" => UiLanguage.SimplifiedChinese,
+        _ => null,
+    };
 
-        return args[++index];
+    private static List<(string Name, string? Value)> ReadOptions(string[] args)
+    {
+        var options = new List<(string Name, string? Value)>(args.Length);
+        for (var index = 0; index < args.Length; index++)
+        {
+            var option = args[index];
+            var separator = option.IndexOf('=');
+            var name = separator < 0 ? option : option[..separator];
+            if (!TakesValue(name))
+            {
+                options.Add((option, null));
+                continue;
+            }
+
+            var value = separator >= 0 ? option[(separator + 1)..]
+                : index + 1 < args.Length && !IsOptionToken(args[index + 1]) ? args[++index] : null;
+            options.Add((name, value));
+        }
+        return options;
     }
+
+    private static bool TakesValue(string name) => name is
+        "--lang" or "--tdata" or "--passcode" or "--out" or "--output" or "--account" or "--db"
+        or "--kind" or "--min-size" or "--max-size" or "--min-coverage" or "--limit" or "--threads";
+
+    // An attached value can use an option spelling. A separate option token always
+    // starts its own argument, even when the option name is unknown.
+    private static bool IsOptionToken(string token) =>
+        token.StartsWith("--", StringComparison.Ordinal)
+        || token.Length >= 2 && token[0] == '-' && char.IsAsciiLetter(token[1])
+            && (token.Length == 2 || token[2] == '=');
 }

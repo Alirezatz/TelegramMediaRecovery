@@ -7,11 +7,11 @@ namespace TelegramMediaRecovery.Core.Crypto;
 /// Turns a user passcode into the 256-byte "passcode key" that wraps the local key.
 /// </summary>
 /// <remarks>
-/// Two derivations exist and both are implemented:
+/// The PBKDF2-based wrappers use two derivations:
 /// <list type="bullet">
 ///   <item><description>
-///     <b>Modern</b> &mdash; <c>CreateLocalKey()</c>, used by every account-based
-///     layout (<c>tdata/key_datas</c>):
+///     <b>Account key</b> &mdash; <c>CreateLocalKey()</c>, used by the original
+///     account key layout and the open wrapper in extended key files:
 ///     <c>PBKDF2-HMAC-SHA512( password = SHA512(salt | passcode | salt),
 ///     salt = salt, iterations = 100000 or 1 when there is no passcode,
 ///     dkLen = 256 )</c>.
@@ -46,10 +46,22 @@ public static class PasscodeKeyDerivation
         ValidateSalt(salt);
 
         var password = Encoding.UTF8.GetBytes(passcode ?? string.Empty);
-        var inner = SHA512.HashData(Concat(salt, password, salt));
-        var iterations = password.Length == 0 ? 1 : StrongIterations;
-
-        return Rfc2898DeriveBytes.Pbkdf2(inner, salt, iterations, HashAlgorithmName.SHA512, LocalKey.LegacyKeySize);
+        Span<byte> inner = stackalloc byte[SHA512.HashSizeInBytes];
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+            hash.AppendData(salt);
+            hash.AppendData(password);
+            hash.AppendData(salt);
+            hash.GetHashAndReset(inner);
+            var iterations = password.Length == 0 ? 1 : StrongIterations;
+            return Rfc2898DeriveBytes.Pbkdf2(inner, salt, iterations, HashAlgorithmName.SHA512, LocalKey.LegacyKeySize);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(inner);
+            CryptographicOperations.ZeroMemory(password);
+        }
     }
 
     /// <summary>Derives the legacy (pre-multi-account) passcode key.</summary>
@@ -58,9 +70,12 @@ public static class PasscodeKeyDerivation
         ValidateSalt(salt);
 
         var password = Encoding.UTF8.GetBytes(passcode ?? string.Empty);
-        var iterations = password.Length == 0 ? LegacyNoPasswordIterations : LegacyIterations;
-
-        return Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA1, LocalKey.LegacyKeySize);
+        try
+        {
+            var iterations = password.Length == 0 ? LegacyNoPasswordIterations : LegacyIterations;
+            return Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA1, LocalKey.LegacyKeySize);
+        }
+        finally { CryptographicOperations.ZeroMemory(password); }
     }
 
     private static void ValidateSalt(ReadOnlySpan<byte> salt)
@@ -69,14 +84,5 @@ public static class PasscodeKeyDerivation
         {
             throw new ArgumentException($"Passcode salt must be {SaltSize} bytes, got {salt.Length}.", nameof(salt));
         }
-    }
-
-    private static byte[] Concat(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, ReadOnlySpan<byte> c)
-    {
-        var result = new byte[a.Length + b.Length + c.Length];
-        a.CopyTo(result);
-        b.CopyTo(result.AsSpan(a.Length));
-        c.CopyTo(result.AsSpan(a.Length + b.Length));
-        return result;
     }
 }

@@ -13,8 +13,8 @@ namespace TelegramMediaRecovery.Core.Cache;
 /// little-endian <c>uint32</c> and shifting right by 8 recovers both.
 /// <para>
 /// The only defined flag today is <see cref="TrackEstimatedTimeFlag"/>. When it is
-/// set, every <c>Store</c> record is a <c>StoreWithTime</c> (80 bytes instead of
-/// 64). Getting this wrong is what makes naive binlog parsers stop at byte 16.
+/// set, every <c>Store</c> record is a <c>StoreWithTime</c> with an additional
+/// 16-byte time field, and the binlog can contain <c>MultiAccess</c> records.
 /// </para>
 /// </remarks>
 public sealed class CacheBasicHeader

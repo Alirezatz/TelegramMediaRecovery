@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AppTitle" xml:space="preserve"><value>Telegram 媒体恢复</value></data>
+  <data name="Language" xml:space="preserve"><value>界面语言</value></data>
+  <data name="FollowSystemLanguage" xml:space="preserve"><value>跟随系统</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageSimplifiedChinese" xml:space="preserve"><value>简体中文</value></data>
+  <data name="MoreOptions" xml:space="preserve"><value>更多选项</value></data>
+  <data name="EnterSourcePath" xml:space="preserve"><value>输入来源路径…</value></data>
+  <data name="ChangeSource" xml:space="preserve"><value>更换来源</value></data>
+  <data name="HideSourceEditor" xml:space="preserve"><value>收起来源设置</value></data>
+  <data name="ChooseFolder" xml:space="preserve"><value>选择文件夹…</value></data>
+  <data name="BrowsingPrefix" xml:space="preserve"><value>当前浏览 </value></data>
+  <data name="FolderToScan" xml:space="preserve"><value>扫描目录</value></data>
+  <data name="SourceFolderHint" xml:space="preserve"><value>选择 tdata 目录、缓存快照或 Telegram Desktop 目录。</value></data>
+  <data name="Browse" xml:space="preserve"><value>浏览…</value></data>
+  <data name="FindLocalData" xml:space="preserve"><value>查找本地数据</value></data>
+  <data name="LocalPasscode" xml:space="preserve"><value>本地口令</value></data>
+  <data name="PasscodeHint" xml:space="preserve"><value>输入解锁 Telegram Desktop 的应用锁口令。如果未设置应用锁，请留空。</value></data>
+  <data name="ChooseSourceFolder" xml:space="preserve"><value>选择 tdata 或 Telegram Desktop 目录</value></data>
+  <data name="ChooseExportFolder" xml:space="preserve"><value>选择导出位置（每次导出会新建一个子目录）</value></data>
+  <data name="ExportFolder" xml:space="preserve"><value>导出目录</value></data>
+  <data name="ExportFolderFirstUse" xml:space="preserve"><value>首次导出时选择</value></data>
+  <data name="ChangeExportFolder" xml:space="preserve"><value>更改导出目录</value></data>
+  <data name="ClearExportFolder" xml:space="preserve"><value>清除已保存的导出目录</value></data>
+  <data name="ExportToFolder" xml:space="preserve"><value>导出到 {0}</value></data>
+  <data name="ExportFolderSaveFailed" xml:space="preserve"><value>导出目录设置仅在本次运行中生效。</value></data>
+  <data name="PendingSourceHint" xml:space="preserve"><value>新扫描成功前，当前列表和勾选仍可使用。</value></data>
+  <data name="Files" xml:space="preserve"><value>文件</value></data>
+  <data name="Filters" xml:space="preserve"><value>筛选</value></data>
+  <data name="Preview" xml:space="preserve"><value>预览</value></data>
+  <data name="Reset" xml:space="preserve"><value>重置</value></data>
+  <data name="FilterReviewHint" xml:space="preserve"><value>返回扫描结果后可使用筛选。</value></data>
+  <data name="SearchMedia" xml:space="preserve"><value>搜索媒体</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>搜索文件名、格式、用途或缓存键（Ctrl+F）。</value></data>
+  <data name="FileFormat" xml:space="preserve"><value>文件格式</value></data>
+  <data name="AllFormats" xml:space="preserve"><value>全部格式</value></data>
+  <data name="MessageType" xml:space="preserve"><value>已识别的消息类型</value></data>
+  <data name="AllMessageTypes" xml:space="preserve"><value>不限消息类型</value></data>
+  <data name="VoiceMessages" xml:space="preserve"><value>语音消息</value></data>
+  <data name="RoundVideos" xml:space="preserve"><value>圆形视频</value></data>
+  <data name="TelegramAnimations" xml:space="preserve"><value>Telegram 动图</value></data>
+  <data name="MediaCategories" xml:space="preserve"><value>媒体分类</value></data>
+  <data name="MediaCategoriesHint" xml:space="preserve"><value>可多选。留空显示全部。</value></data>
+  <data name="CacheUsage" xml:space="preserve"><value>缓存用途</value></data>
+  <data name="CacheStatus" xml:space="preserve"><value>缓存状态</value></data>
+  <data name="SkipFilesWithGaps" xml:space="preserve"><value>跳过缺块文件</value></data>
+  <data name="VerifiedCacheOnly" xml:space="preserve"><value>仅保留已校验文件</value></data>
+  <data name="GapsOnly" xml:space="preserve"><value>只看缺块文件</value></data>
+  <data name="UnknownCompletenessOnly" xml:space="preserve"><value>只看完整性未知</value></data>
+  <data name="ChooseCacheStatusHint" xml:space="preserve"><value>可跳过有缺块的文件，也可只保留通过缓存检查的文件。</value></data>
+  <data name="SkipFilesWithGapsHint" xml:space="preserve"><value>跳过缺块、无法读取或未能完成结构检查的文件。已校验的缓存范围连续时，原文件长度未知也可导出。</value></data>
+  <data name="VerifiedCacheOnlyHint" xml:space="preserve"><value>只显示和导出通过缓存检查的文件。缺块或无法确认是否完整的文件都会跳过。</value></data>
+  <data name="CacheStatusBrowseOnlyHint" xml:space="preserve"><value>只筛选列表。之前勾选的文件仍可导出。</value></data>
+  <data name="ClearCacheFilter" xml:space="preserve"><value>清除缓存状态筛选</value></data>
+  <data name="MinimumSize" xml:space="preserve"><value>最小已知大小</value></data>
+  <data name="MaximumSize" xml:space="preserve"><value>最大已知大小</value></data>
+  <data name="MinimumSizeHint" xml:space="preserve"><value>例如 16KB。</value></data>
+  <data name="MaximumSizeHint" xml:space="preserve"><value>例如 100MB。</value></data>
+  <data name="CacheDateFrom" xml:space="preserve"><value>缓存估算日期起</value></data>
+  <data name="CacheDateTo" xml:space="preserve"><value>缓存估算日期止</value></data>
+  <data name="ResizeSidebar" xml:space="preserve"><value>调整侧栏宽度</value></data>
+  <data name="ResizePreview" xml:space="preserve"><value>调整预览栏宽度</value></data>
+  <data name="SortMedia" xml:space="preserve"><value>媒体排序</value></data>
+  <data name="MediaResults" xml:space="preserve"><value>媒体结果</value></data>
+  <data name="CheckFileAutomation" xml:space="preserve"><value>勾选 {0} 以导出</value></data>
+  <data name="File" xml:space="preserve"><value>文件</value></data>
+  <data name="KnownSize" xml:space="preserve"><value>已知大小</value></data>
+  <data name="KnownSizeValue" xml:space="preserve"><value>已知大小 {0}</value></data>
+  <data name="CheckPreviewAutomation" xml:space="preserve"><value>勾选正在预览的文件以导出</value></data>
+  <data name="CheckForExport" xml:space="preserve"><value>勾选以导出</value></data>
+  <data name="CheckedForExport" xml:space="preserve"><value>已勾选</value></data>
+  <data name="SelectFileToPreview" xml:space="preserve"><value>选择文件以预览</value></data>
+  <data name="Play" xml:space="preserve"><value>播放</value></data>
+  <data name="Pause" xml:space="preserve"><value>暂停</value></data>
+  <data name="OpenExternally" xml:space="preserve"><value>用外部播放器打开</value></data>
+  <data name="PlaybackPosition" xml:space="preserve"><value>播放进度</value></data>
+  <data name="KnownSpanTitle" xml:space="preserve"><value>已知范围内的缓存</value></data>
+  <data name="KnownSpanCoverage" xml:space="preserve"><value>已缓存 {0}，原文件至少有 {1}</value></data>
+  <data name="CachedByteCount" xml:space="preserve"><value>已缓存 {0}</value></data>
+  <data name="StreamTailUncertain" xml:space="preserve"><value>末段有两种可能的拼接方式。</value></data>
+  <data name="KnownSpanAutomation" xml:space="preserve"><value>已知范围内的缓存占比</value></data>
+  <data name="StreamGapsWarning" xml:space="preserve"><value>缓存有缺片，导出的文件可能不完整。</value></data>
+  <data name="StreamCompletenessUnknown" xml:space="preserve"><value>已缓存的部分连续，原文件结尾未确认。</value></data>
+  <data name="CheckedFilesWithGaps" xml:space="preserve"><value>已勾选项中有 {0:N0} 项缺片</value></data>
+  <data name="OriginalLengthUnknown" xml:space="preserve"><value>原始长度未知</value></data>
+  <data name="FileDetails" xml:space="preserve"><value>文件详情</value></data>
+  <data name="EstimatedCacheDatePrefix" xml:space="preserve"><value>缓存估算时间  </value></data>
+  <data name="SourcePrefix" xml:space="preserve"><value>来源  </value></data>
+  <data name="SavingRestrictionsUnknown" xml:space="preserve"><value>保存限制未知 · 无法关联原消息</value></data>
+  <data name="Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="ExportChecked" xml:space="preserve"><value>导出已勾选项…</value></data>
+  <data name="ExportCheckedDirect" xml:space="preserve"><value>导出已勾选项</value></data>
+  <data name="OperationProgress" xml:space="preserve"><value>当前任务进度</value></data>
+  <data name="LastExportPrefix" xml:space="preserve"><value>上次导出  </value></data>
+  <data name="OpenExportFolder" xml:space="preserve"><value>打开导出目录</value></data>
+  <data name="ViewSkippedFiles" xml:space="preserve"><value>查看跳过的文件</value></data>
+  <data name="ScanDetails" xml:space="preserve"><value>扫描详情</value></data>
+  <data name="ActivityLog" xml:space="preserve"><value>活动日志</value></data>
+  <data name="Images" xml:space="preserve"><value>图片</value></data>
+  <data name="Videos" xml:space="preserve"><value>视频</value></data>
+  <data name="AnimatedStickers" xml:space="preserve"><value>动态贴纸</value></data>
+  <data name="Audio" xml:space="preserve"><value>音频</value></data>
+  <data name="Documents" xml:space="preserve"><value>文档</value></data>
+  <data name="AllUsage" xml:space="preserve"><value>包含辅助缓存</value></data>
+  <data name="DefaultUsage" xml:space="preserve"><value>隐藏辅助缓存</value></data>
+  <data name="MediaFiles" xml:space="preserve"><value>主体媒体</value></data>
+  <data name="AuxiliaryUsage" xml:space="preserve"><value>仅辅助缓存</value></data>
+  <data name="Avatars" xml:space="preserve"><value>头像</value></data>
+  <data name="ThumbnailsCovers" xml:space="preserve"><value>缩略图 / 封面</value></data>
+  <data name="StickersEmoji" xml:space="preserve"><value>贴纸与表情</value></data>
+  <data name="UnknownUsage" xml:space="preserve"><value>用途未知</value></data>
+  <data name="NewestCacheDate" xml:space="preserve"><value>缓存日期由新到旧</value></data>
+  <data name="OldestCacheDate" xml:space="preserve"><value>缓存日期由旧到新</value></data>
+  <data name="LargestSize" xml:space="preserve"><value>大小由大到小</value></data>
+  <data name="SmallestSize" xml:space="preserve"><value>大小由小到大</value></data>
+  <data name="FileType" xml:space="preserve"><value>文件类型</value></data>
+  <data name="AllStates" xml:space="preserve"><value>所有状态</value></data>
+  <data name="CacheVerified" xml:space="preserve"><value>缓存已校验</value></data>
+  <data name="CompletenessUnknown" xml:space="preserve"><value>完整性未知</value></data>
+  <data name="GapsDetected" xml:space="preserve"><value>检测到缺块</value></data>
+  <data name="CacheUnavailable" xml:space="preserve"><value>缓存已无法读取</value></data>
+  <data name="UnknownDate" xml:space="preserve"><value>日期未知</value></data>
+  <data name="StreamingCache" xml:space="preserve"><value>流式缓存</value></data>
+  <data name="MediaCache" xml:space="preserve"><value>媒体缓存</value></data>
+  <data name="UsageAvatarDetails" xml:space="preserve"><value>缓存键表明这是用户、群组或频道头像。它可能是照片或标志。</value></data>
+  <data name="UsageDocumentThumbnailDetails" xml:space="preserve"><value>缓存键表明这是文档或视频的缩略图或预览封面。</value></data>
+  <data name="UsageStickerThumbnailDetails" xml:space="preserve"><value>缓存键表明这是贴纸包缩略图。</value></data>
+  <data name="UsageAlbumCoverDetails" xml:space="preserve"><value>缓存键表明这是音频专辑封面。</value></data>
+  <data name="UsageStickerDetails" xml:space="preserve"><value>贴纸标记或 TGS 格式表明这是静态贴纸、动态贴纸或自定义表情。</value></data>
+  <data name="UsagePhotoDetails" xml:space="preserve"><value>缓存键表明这是一张照片，可能是不同尺寸中的一个版本。无法关联原消息。</value></data>
+  <data name="UsageDocumentDetails" xml:space="preserve"><value>缓存键表明这是媒体文件本体。以文件形式发送的标志也可能出现在这里。</value></data>
+  <data name="UsageStreamDetails" xml:space="preserve"><value>这份媒体在缓存中按片段保存。</value></data>
+  <data name="UsageUnknownDetails" xml:space="preserve"><value>没有找到可靠的用途标记。较小或方形的图片会保留供人工查看。</value></data>
+  <data name="ScanMedia" xml:space="preserve"><value>扫描媒体</value></data>
+  <data name="Rescan" xml:space="preserve"><value>重新扫描</value></data>
+  <data name="ReviewBack" xml:space="preserve"><value>返回扫描结果</value></data>
+  <data name="ReviewChecked" xml:space="preserve"><value>查看已勾选项</value></data>
+  <data name="CheckVisibleFiles" xml:space="preserve"><value>全选当前显示的文件</value></data>
+  <data name="UncheckVisibleFiles" xml:space="preserve"><value>取消勾选当前显示的所有文件</value></data>
+  <data name="CheckedFilesTitle" xml:space="preserve"><value>已勾选文件（{0:N0}）</value></data>
+  <data name="AllCache" xml:space="preserve"><value>全部缓存</value></data>
+  <data name="ExportSelectionInfo" xml:space="preserve"><value>本次选中导出的全部文件</value></data>
+  <data name="VisibleResults" xml:space="preserve"><value>显示 {0:N0} / {1:N0} 项</value></data>
+  <data name="ScanToStart" xml:space="preserve"><value>请先扫描一个数据源</value></data>
+  <data name="EmptyChecked" xml:space="preserve"><value>尚未勾选文件。请返回扫描结果进行选择。</value></data>
+  <data name="EmptyBeforeScan" xml:space="preserve"><value>选择 Telegram 数据目录以浏览其中的缓存媒体。</value></data>
+  <data name="EmptySourceReady" xml:space="preserve"><value>扫描所选目录以查看其中的缓存媒体。</value></data>
+  <data name="SelectDetectedSource" xml:space="preserve"><value>从已找到的目录中选择一个，再扫描其中的缓存媒体。</value></data>
+  <data name="EmptyScan" xml:space="preserve"><value>没有找到可读取的媒体。请检查数据源和活动日志。</value></data>
+  <data name="EmptyFiltered" xml:space="preserve"><value>没有符合当前条件的媒体，可在左侧调整或重置筛选。</value></data>
+  <data name="NoFilesChecked" xml:space="preserve"><value>未勾选文件</value></data>
+  <data name="NoExportableChecks" xml:space="preserve"><value>没有可导出的勾选项</value></data>
+  <data name="SelectionSummary" xml:space="preserve"><value>已勾选 {0:N0} 项 · 预计导出 {1}</value></data>
+  <data name="ExportableSelectionSummary" xml:space="preserve"><value>可导出 {0:N0} 项 · 预计 {1}</value></data>
+  <data name="HiddenByFilters" xml:space="preserve"><value>{0:N0} 项被筛选隐藏</value></data>
+  <data name="GappedChecksExcluded" xml:space="preserve"><value>导出时将按缓存筛选跳过已勾选的 {0:N0} 项。</value></data>
+  <data name="UnverifiedChecksExcluded" xml:space="preserve"><value>将跳过未通过缓存完整性筛选的 {0:N0} 个已勾选文件。</value></data>
+  <data name="SizeDateFilters" xml:space="preserve"><value>大小与缓存日期</value></data>
+  <data name="SizeDateFiltersActive" xml:space="preserve"><value>已筛选大小或日期</value></data>
+  <data name="PauseAnimation" xml:space="preserve"><value>暂停动画</value></data>
+  <data name="PlayAnimation" xml:space="preserve"><value>播放动画</value></data>
+  <data name="FindingLocalData" xml:space="preserve"><value>正在查找 Telegram 本地数据…</value></data>
+  <data name="SourceSearchCancelled" xml:space="preserve"><value>已停止查找。可手动选择目录。</value></data>
+  <data name="SourceSearchFailed" xml:space="preserve"><value>无法自动查找本地数据。请手动选择目录。</value></data>
+  <data name="NoSourcesFound" xml:space="preserve"><value>未找到本地数据目录。请选择 tdata 或其上级目录。</value></data>
+  <data name="SourcesFound" xml:space="preserve"><value>找到 {0} 个数据源。请选择要扫描的目录。</value></data>
+  <data name="OpeningSource" xml:space="preserve"><value>正在打开数据源…</value></data>
+  <data name="ScanComplete" xml:space="preserve"><value>扫描完成 · {0:N0} 个可浏览文件。</value></data>
+  <data name="ScanCancelled" xml:space="preserve"><value>扫描已取消。</value></data>
+  <data name="ScanCancelledKeep" xml:space="preserve"><value>扫描已取消。仍可浏览当前列表。</value></data>
+  <data name="ScanFailed" xml:space="preserve"><value>扫描失败。</value></data>
+  <data name="ScanFailedKeep" xml:space="preserve"><value>扫描失败。仍可浏览当前列表。</value></data>
+  <data name="ExportStarting" xml:space="preserve"><value>正在导出 {0:N0} 项…</value></data>
+  <data name="ExportSaved" xml:space="preserve"><value>已保存 {0:N0} / {1:N0} 个文件</value></data>
+  <data name="ExportReportsIncomplete" xml:space="preserve"><value>部分报告未能保存</value></data>
+  <data name="ExportMediaWritesIncomplete" xml:space="preserve"><value>有媒体文件未能写入</value></data>
+  <data name="ExportReportFileFailed" xml:space="preserve"><value>无法保存 {0}。{1}</value></data>
+  <data name="ExportSkipped" xml:space="preserve"><value>已跳过 {0:N0} 项</value></data>
+  <data name="CancelledTag" xml:space="preserve"><value>已取消</value></data>
+  <data name="ExportCancelled" xml:space="preserve"><value>导出已取消。</value></data>
+  <data name="ExportFinished" xml:space="preserve"><value>导出完成。</value></data>
+  <data name="ExportFailed" xml:space="preserve"><value>导出失败。请查看活动日志。</value></data>
+  <data name="ExportMissingFragments" xml:space="preserve"><value>导出时发现该文件的缓存数据有缺块。</value></data>
+  <data name="StreamInspectionIncomplete" xml:space="preserve"><value>部分缓存文件结构未能校验。</value></data>
+  <data name="ExportFolderUnavailable" xml:space="preserve"><value>无法写入导出目录。可在更多选项中更改目录后重试。</value></data>
+  <data name="Stopping" xml:space="preserve"><value>正在停止…</value></data>
+  <data name="UpdatingExportFolder" xml:space="preserve"><value>正在更新导出目录…</value></data>
+  <data name="ExportProgress" xml:space="preserve"><value>正在导出 {0:N0} / {1:N0} 项…</value></data>
+  <data name="ScanProgress" xml:space="preserve"><value>正在扫描 {0} · {1:N0}/{2:N0} · 已找到 {3:N0} 项媒体</value></data>
+  <data name="WrongPasscode" xml:space="preserve"><value>本地口令不正确。请检查口令后重新扫描。</value></data>
+  <data name="SourceMissing" xml:space="preserve"><value>找不到数据源目录。请选择目录后重新扫描。</value></data>
+  <data name="SourceAccessDenied" xml:space="preserve"><value>无法访问数据源。请选择可读取的缓存目录。</value></data>
+  <data name="SourcePathInvalid" xml:space="preserve"><value>数据源路径无效。请选择目录后重新扫描。</value></data>
+  <data name="SourceReadError" xml:space="preserve"><value>无法读取数据源。请检查目录，并查看活动日志了解详情。</value></data>
+  <data name="SourceChangesPending" xml:space="preserve"><value>新数据源将在扫描成功后生效。</value></data>
+  <data name="CurrentListReady" xml:space="preserve"><value>可以继续浏览当前列表。</value></data>
+  <data name="SourceReady" xml:space="preserve"><value>已选定数据源，可以开始扫描。</value></data>
+  <data name="ScanDetailsSummary" xml:space="preserve"><value>可浏览文件  {0:N0}
+头像  {1:N0} · 缩略图和封面  {2:N0}
+读取失败  {3:N0} · 未识别格式  {4:N0}
+已扫描数据库  {5:N0} · 索引警告  {6:N0}</value></data>
+  <data name="InvalidSize" xml:space="preserve"><value>大小格式无效。请输入 4KB 或 20MB 等数值。</value></data>
+  <data name="InvalidSizeRange" xml:space="preserve"><value>最小大小不能大于最大大小。</value></data>
+  <data name="InvalidRecoveryCoverage" xml:space="preserve"><value>最低覆盖率必须是 0 到 1 之间的数值。</value></data>
+  <data name="InvalidDateRange" xml:space="preserve"><value>起始日期不能晚于结束日期。</value></data>
+  <data name="LoadingPreview" xml:space="preserve"><value>正在加载预览…</value></data>
+  <data name="VideoWithoutCover" xml:space="preserve"><value>没有可用的缓存封面。点击播放以预览。</value></data>
+  <data name="NoEmbeddedPreview" xml:space="preserve"><value>此格式可导出，暂时无法在应用内预览。</value></data>
+  <data name="PreviewUnavailable" xml:space="preserve"><value>无法预览：{0}</value></data>
+  <data name="PreviewFileUnavailable" xml:space="preserve"><value>临时预览文件已丢失或不完整，请重新打开预览。</value></data>
+  <data name="PreviewImageDecodeFailed" xml:space="preserve"><value>无法解码这张图片。</value></data>
+  <data name="PreviewImageTooLarge" xml:space="preserve"><value>图片过大，无法预览。可导出后查看。</value></data>
+  <data name="PreviewImageIncomplete" xml:space="preserve"><value>无法完整解码图片。</value></data>
+  <data name="PreviewImageResizeFailed" xml:space="preserve"><value>无法缩放图片。</value></data>
+  <data name="PreviewStickerTooLarge" xml:space="preserve"><value>动画数据超过预览大小上限。</value></data>
+  <data name="PreviewStickerInvalid" xml:space="preserve"><value>无法读取 Lottie 动画。</value></data>
+  <data name="CacheEntryUnavailable" xml:space="preserve"><value>缓存条目已丢失或发生变化。请重新扫描数据源。</value></data>
+  <data name="CachedFragmentsUnavailable" xml:space="preserve"><value>已无法读取缓存片段。请重新扫描数据源。</value></data>
+  <data name="OpeningVideoFrame" xml:space="preserve"><value>正在读取视频画面…</value></data>
+  <data name="CachedVideoThumbnail" xml:space="preserve"><value>Telegram 缓存缩略图</value></data>
+  <data name="OpeningVideoPlayback" xml:space="preserve"><value>正在准备播放视频…</value></data>
+  <data name="WindowsPreviewUnavailable" xml:space="preserve"><value>Windows 播放器无法打开这份缓存。可以尝试用外部播放器打开，或先导出文件。</value></data>
+  <data name="VideoFrameUnavailable" xml:space="preserve"><value>播放器没有找到可显示的视频画面。可以尝试用外部播放器打开，或先导出文件。</value></data>
+  <data name="OpenFailed" xml:space="preserve"><value>无法打开：{0}</value></data>
+  <data name="NoCacheDatabases" xml:space="preserve"><value>未找到缓存数据库。请选择包含缓存媒体的 tdata 目录或快照。</value></data>
+  <data name="UnreadableIndexes" xml:space="preserve"><value>无法读取任何缓存索引。请选择包含可读缓存索引的数据源。</value></data>
+  <data name="NoUsableCacheProfiles" xml:space="preserve"><value>无法读取检测到的缓存配置所需的本地密钥。</value></data>
+  <data name="CacheProfileLocked" xml:space="preserve"><value>已跳过缓存配置 {0}，因为本地口令不正确。</value></data>
+  <data name="CacheProfileKeyUnavailable" xml:space="preserve"><value>已跳过缓存配置 {0}，因为本地密钥文件缺失或无法读取。</value></data>
+  <data name="SingleKeyMultipleProfiles" xml:space="preserve"><value>一把本地密钥只能用于同一缓存配置下的账号。请选择同一配置下的账号，或通过本地口令导出。</value></data>
+  <data name="ChooseCacheKeyProfile" xml:space="preserve"><value>发现多个命名缓存配置的密钥文件。请选择要加载的配置。</value></data>
+  <data name="ChooseLegacyMapDirectory" xml:space="preserve"><value>此备份包含多个无法确定归属的旧版 map 目录。请选择含有可识别配置密钥或仅有一个旧版 map 目录的数据文件夹。</value></data>
+  <data name="OutputOverlapsSource" xml:space="preserve"><value>请选择位于源 tdata 目录之外的输出目录。</value></data>
+  <data name="OutputSourceUnverified" xml:space="preserve"><value>无法确认输出目录与源 tdata 分离。请选择路径可验证的输出目录。</value></data>
+  <data name="SourceLayoutUnverified" xml:space="preserve"><value>无法核实源 tdata 的目录结构。请检查对源目录的访问权限后重试。</value></data>
+  <data name="CliHelp" xml:space="preserve"><value>tmr - 从 Telegram Desktop 或 64Gram 的 tdata 目录恢复缓存媒体
+
+用法
+  tmr --tdata &lt;路径&gt; [选项]
+
+选项
+  --lang &lt;en|zh-CN&gt;     显示语言（默认 en）
+  --tdata &lt;路径&gt;        数据目录（先查找 ./tdata，再查找程序附近的目录）
+  --passcode &lt;文本&gt;     本地口令（默认为空）
+  --out &lt;目录&gt;          导出目录（默认 ./recovered）
+  --account &lt;名称&gt;      仅处理指定账户，可重复指定（例如 user_data、user_data#2）
+  --db &lt;名称&gt;           cache 或 media_cache，可重复指定
+  --kind &lt;列表&gt;         image、animation、video、audio、document，用英文逗号分隔
+  --min-size &lt;大小&gt;     跳过较小的条目，例如 4KB、512K、1MB
+  --max-size &lt;大小&gt;     跳过较大的条目
+  --min-coverage &lt;0..1&gt; 流式文件已知范围的最低覆盖率（默认 0.05）
+  --require-header      仅导出仍有文件头分片的流式文件
+  --keep-unknown        将无法识别的内容导出为 .bin
+  --no-orphans          跳过无索引引用的文件
+  --no-hash             跳过 SHA-256 计算和内容去重
+  --no-partial-suffix   省略已知有缺块的输出的 .partial 标记
+  --dated-names         在文件名前添加可用的估算日期
+  --live-version-only   仅处理当前缓存版本
+  --limit &lt;数量&gt;        限制每个数据库的导出文件数
+  --threads &lt;数量&gt;      工作线程数（默认为 CPU 核心数，最多 4）
+  --json                同时生成 manifest.json
+  --html                同时生成 index.html
+  --list                列出缓存概况后退出
+  -h, --help            显示帮助
+
+如果参数值与选项名相同，请使用 --选项=值 的写法。
+tdata 目录只读。恢复结果会写入独立的导出目录。</value></data>
+  <data name="CliError" xml:space="preserve"><value>错误：{0}</value></data>
+  <data name="CliWarning" xml:space="preserve"><value>警告：{0}</value></data>
+  <data name="CliHelpHint" xml:space="preserve"><value>运行 tmr --lang zh-CN --help 查看用法。</value></data>
+  <data name="CliWrongPasscode" xml:space="preserve"><value>本地口令不正确。请确认 Telegram Desktop 的本地口令。</value></data>
+  <data name="CliCancelling" xml:space="preserve"><value>正在取消…</value></data>
+  <data name="CliCancelled" xml:space="preserve"><value>已取消。</value></data>
+  <data name="CliTdata" xml:space="preserve"><value>tdata 目录：{0}</value></data>
+  <data name="CliLocalKey" xml:space="preserve"><value>本地密钥长度：{0} 字节</value></data>
+  <data name="CliPasscodePrompt" xml:space="preserve"><value>请输入本地口令。如果未设置口令，直接按回车。</value></data>
+  <data name="CliInvalidTdata" xml:space="preserve"><value>--tdata 指定的路径不是目录：{0}</value></data>
+  <data name="CliUnsupportedLanguage" xml:space="preserve"><value>不支持语言“{0}”。请选择 en 或 zh-CN。</value></data>
+  <data name="CliUnknownOption" xml:space="preserve"><value>未知选项 {0}</value></data>
+  <data name="CliUnknownKind" xml:space="preserve"><value>未知媒体类型“{0}”</value></data>
+  <data name="CliUnknownDatabase" xml:space="preserve"><value>未知缓存数据库“{0}”。请选择 cache 或 media_cache。</value></data>
+  <data name="CliMissingValue" xml:space="preserve"><value>{0} 缺少参数值</value></data>
+  <data name="CliInvalidSize" xml:space="preserve"><value>无法识别大小“{0}”</value></data>
+  <data name="CliInvalidCoverage" xml:space="preserve"><value>--min-coverage 需要 0 到 1 之间的数值，收到“{0}”</value></data>
+  <data name="CliInvalidCount" xml:space="preserve"><value>{0} 需要非负整数，收到“{1}”</value></data>
+  <data name="CliInventoryDatabase" xml:space="preserve"><value>{0}：{1} 个版本目录</value></data>
+  <data name="CliInventoryVersion" xml:space="preserve"><value>  版本 {0}：{1} 个有效条目，{2} 条记录，时间追踪={3}</value></data>
+  <data name="CliInventoryNoIndex" xml:space="preserve"><value>  版本 {0}：缺少索引，缓存文件仍可能恢复</value></data>
+  <data name="CliInventoryWarning" xml:space="preserve"><value>  版本 {0}：{1}</value></data>
+  <data name="CacheIndexStopped" xml:space="preserve"><value>版本 {0} 的 {1} 索引在第 {2}/{3} 字节处停止，已拒绝 {4} 条记录。</value></data>
+  <data name="CacheIndexFallback" xml:space="preserve"><value>版本 {0} 的另一份截断索引（{1}）提供了 {2} 个恢复候选条目。</value></data>
+  <data name="CacheIndexReadError" xml:space="preserve"><value>无法读取版本 {0} 的 {1}（{2}）。</value></data>
+  <data name="CacheIndexMissing" xml:space="preserve"><value>所选版本目录中没有 binlog</value></data>
+  <data name="CacheGenerationEnumerationFailed" xml:space="preserve"><value>无法枚举 {0}（{1}）</value></data>
+  <data name="CacheGenerationPrecedenceEstimated" xml:space="preserve"><value>未标记的缓存版本按文件系统时间戳和版本号估算优先顺序。</value></data>
+  <data name="CliProgress" xml:space="preserve"><value>  [{0,3}%] {1}  缓存条目 {2}  已写文件 {3}  {4}   </value></data>
+  <data name="CliVerboseSaved" xml:space="preserve"><value>已写入 {0}（{1}）</value></data>
+  <data name="CliVerboseSkipped" xml:space="preserve"><value>已跳过 {0}/{1} [{2}]（{3}）</value></data>
+  <data name="CliSummary" xml:space="preserve"><value>恢复摘要</value></data>
+  <data name="CliSummarySource" xml:space="preserve"><value>  源目录    {0}</value></data>
+  <data name="CliSummaryDatabases" xml:space="preserve"><value>  数据库    {0}</value></data>
+  <data name="CliSummaryEntries" xml:space="preserve"><value>  索引条目  {0}</value></data>
+  <data name="CliSummaryFiles" xml:space="preserve"><value>  已写文件  {0}</value></data>
+  <data name="CliSummaryBytes" xml:space="preserve"><value>  已写大小  {0}</value></data>
+  <data name="CliSummaryDuplicates" xml:space="preserve"><value>  重复跳过  {0}</value></data>
+  <data name="CliSummaryOrphans" xml:space="preserve"><value>  孤立条目  {0}</value></data>
+  <data name="CliSummarySkipped" xml:space="preserve"><value>  共跳过    {0} 项（详情见 skipped.csv）</value></data>
+  <data name="CliSummaryDuration" xml:space="preserve"><value>  用时      {0:0.0} 秒</value></data>
+  <data name="CliSummaryCategories" xml:space="preserve"><value>  按类型统计</value></data>
+  <data name="CliSummaryCategory" xml:space="preserve"><value>    {0}  {1} 个文件  {2}</value></data>
+  <data name="CliSummarySkipReasons" xml:space="preserve"><value>  跳过原因</value></data>
+  <data name="CliSummarySkipReason" xml:space="preserve"><value>    {0}  {1} 项</value></data>
+  <data name="CliSummaryWarnings" xml:space="preserve"><value>  警告</value></data>
+  <data name="CliSummaryOutput" xml:space="preserve"><value>  导出目录  {0}</value></data>
+  <data name="CategoryUnknown" xml:space="preserve"><value>未知</value></data>
+  <data name="CategoryImage" xml:space="preserve"><value>图片</value></data>
+  <data name="CategoryAnimation" xml:space="preserve"><value>动图</value></data>
+  <data name="CategoryVideo" xml:space="preserve"><value>视频</value></data>
+  <data name="CategoryAudio" xml:space="preserve"><value>音频</value></data>
+  <data name="CategoryDocument" xml:space="preserve"><value>文档</value></data>
+  <data name="CliSkipPlaceFileMissing" xml:space="preserve"><value>缓存文件缺失</value></data>
+  <data name="CliSkipWrongLocalKey" xml:space="preserve"><value>本地密钥不匹配</value></data>
+  <data name="CliSkipPlaceFileUnreadable" xml:space="preserve"><value>缓存文件无法读取</value></data>
+  <data name="CliSkipChecksumMismatch" xml:space="preserve"><value>校验和不匹配</value></data>
+  <data name="CliSkipNotRecognisedMedia" xml:space="preserve"><value>媒体格式无法识别</value></data>
+  <data name="CliSkipDuplicate" xml:space="preserve"><value>内容重复</value></data>
+  <data name="CliSkipTooSmall" xml:space="preserve"><value>低于最小大小</value></data>
+  <data name="CliSkipTooLarge" xml:space="preserve"><value>超出最大大小</value></data>
+  <data name="CliSkipMostlyMissing" xml:space="preserve"><value>缓存覆盖率不足</value></data>
+  <data name="CliSkipMissingFragments" xml:space="preserve"><value>缓存分片缺失</value></data>
+  <data name="CliSkipInspectionIncomplete" xml:space="preserve"><value>无法校验缓存覆盖率</value></data>
+  <data name="CliSkipOutputWriteFailed" xml:space="preserve"><value>无法写入恢复的媒体</value></data>
+  <data name="CliSkipFilteredKind" xml:space="preserve"><value>媒体类型被筛选</value></data>
+  <data name="CliSkipFilteredSource" xml:space="preserve"><value>数据源被筛选</value></data>
+  <data name="CliSkipLimitReached" xml:space="preserve"><value>已达导出数量上限</value></data>
+  <data name="CliSkipAlreadyExtracted" xml:space="preserve"><value>已存在导出文件</value></data>
+  <data name="CliSkipUnknown" xml:space="preserve"><value>其他原因</value></data>
+  <data name="NoReadableKey" xml:space="preserve"><value>找不到可读取的密钥文件。请选择含有 key_datas、命名配置密钥或账户 maps 文件的 Telegram Desktop 或 64Gram 数据目录。</value></data>
+  <data name="ReportTitle" xml:space="preserve"><value>Telegram 媒体恢复报告</value></data>
+  <data name="ReportSummary" xml:space="preserve"><value>生成于 {0} · 用时 {1:0.0} 秒</value></data>
+  <data name="ReportFilesSaved" xml:space="preserve"><value>已保存文件</value></data>
+  <data name="ReportValuesSkipped" xml:space="preserve"><value>已跳过</value></data>
+  <data name="ReportFilesWithGaps" xml:space="preserve"><value>有缺块的文件</value></data>
+  <data name="ReportOutputSize" xml:space="preserve"><value>输出大小</value></data>
+  <data name="ReportManifestLink" xml:space="preserve"><value>文件清单（CSV）</value></data>
+  <data name="ReportDatabases" xml:space="preserve"><value>数据库</value></data>
+  <data name="ReportAccount" xml:space="preserve"><value>账户</value></data>
+  <data name="ReportDatabase" xml:space="preserve"><value>数据库</value></data>
+  <data name="ReportVersion" xml:space="preserve"><value>版本</value></data>
+  <data name="ReportRecords" xml:space="preserve"><value>记录数</value></data>
+  <data name="ReportLiveEntries" xml:space="preserve"><value>有效条目</value></data>
+  <data name="ReportOlderVersions" xml:space="preserve"><value>来自旧版本</value></data>
+  <data name="ReportOrphans" xml:space="preserve"><value>恢复的孤立条目</value></data>
+  <data name="ReportWarnings" xml:space="preserve"><value>警告</value></data>
+  <data name="ReportStreamCoverage" xml:space="preserve"><value>已缓存已知范围的 {0}。原始长度未知。</value></data>
+  <data name="ReportOrphanCoverage" xml:space="preserve"><value>已确认缓存至少覆盖已知范围的 {0}。原始长度未知。</value></data>
+  <data name="OrphanCoverageUnverified" xml:space="preserve"><value>已知范围至少需要 {1} 字节，因尾部存储填充只能确认其中 {0} 字节。</value></data>
+  <data name="ReportShown" xml:space="preserve"><value>本组有 {1:N0} 个文件，显示前 {0:N0} 个。</value></data>
+  <data name="ReportNotWritten" xml:space="preserve"><value>未写入</value></data>
+  <data name="SelectDate" xml:space="preserve"><value>选择日期</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>诊断</value></data>
+  <data name="SourceErrorAction" xml:space="preserve"><value>扫描错误</value></data>
+  <data name="Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="OpenItemPreview" xml:space="preserve"><value>预览 {0}</value></data>
+</root>

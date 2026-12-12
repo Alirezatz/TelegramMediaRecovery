@@ -8,6 +8,11 @@ public sealed class CacheBinlogReaderTests
 {
     private static PlaceId Place(int seed) => new([(byte)seed, 0xDE, 0xDB, 0x9A, 0x6F, 0xF5, 0x19]);
 
+    private static byte[] StorePart(CacheRecordFormat layout, bool withTime, CacheKey key, int size, PlaceId place) =>
+        layout == CacheRecordFormat.TelegramDesktop ? BinlogBuilder.CompactStore(key, size, 123, place, withTime: withTime)
+            : withTime ? BinlogBuilder.StoreWithTime(key, 1, size, 123, place, 1_700_000_000, 1000)
+                : BinlogBuilder.Store(key, 1, size, 123, place);
+
     [Fact]
     public void HeaderFlagsSelectTheTimestampedRecordSize()
     {
@@ -78,27 +83,110 @@ public sealed class CacheBinlogReaderTests
     }
 
     [Fact]
-    public void MultiAccessOnlyRefreshesTheClock()
+    public void MultiAccessUpdatesOnlyTheAccessedKeysWallTime()
     {
         var key = new CacheKey(7, 7);
+        var untouched = new CacheKey(7, 8);
         var binlog = Concat(
             BinlogBuilder.Header(trackEstimatedTime: true),
             BinlogBuilder.StoreWithTime(key, 1, 100, 1, Place(1), 1_700_000_000, 1_000),
+            BinlogBuilder.StoreWithTime(untouched, 1, 100, 1, Place(2), 1_700_000_000, 1_000),
             BinlogBuilder.MultiAccess(relative: 1_500, systemTime: 1_700_000_500, key));
 
         var result = CacheBinlogReader.Parse(binlog, version: 0);
 
-        var entry = Assert.Single(result.Entries).Value;
+        var entry = result.Entries[key];
         Assert.Equal(100, entry.Size);
         Assert.Equal(
             DateTimeOffset.FromUnixTimeSeconds(1_700_000_000),
             entry.StoreTime.ToUniversalTime());
 
-        // The entry's own clock reading is what survives: the access record only
-        // refreshes the monotonic counter, never the wall clock stored with it.
+        Assert.Equal(1_700_000_000, result.Entries[untouched].EstimatedLastUse.ToUnixTimeSeconds());
         Assert.Equal(
-            DateTimeOffset.FromUnixTimeSeconds(1_700_000_000),
+            DateTimeOffset.FromUnixTimeSeconds(1_700_000_500),
             entry.EstimatedLastUse.ToUniversalTime());
+    }
+
+    [Fact]
+    public void CompactedEntriesWithOneWallTimeKeepTheirRelativeAges()
+    {
+        const uint dayOne = 1_700_000_000, dayTwo = dayOne + 86_400;
+        var first = new CacheKey(1, 1);
+        var second = new CacheKey(1, 2);
+        var later = new CacheKey(1, 3);
+        var result = CacheBinlogReader.Parse(Concat(
+            BinlogBuilder.Header(true, dayOne),
+            BinlogBuilder.MultiStore(true,
+                BinlogBuilder.StoreWithTime(second, 1, 8, 1, Place(2), dayTwo, dayTwo),
+                BinlogBuilder.StoreWithTime(first, 1, 8, 1, Place(1), dayTwo, dayOne)),
+            BinlogBuilder.MultiAccess(dayTwo + 60, dayTwo + 60),
+            BinlogBuilder.StoreWithTime(later, 1, 8, 1, Place(3), dayTwo + 120, dayTwo + 120)), 0);
+
+        Assert.False(result.Truncated);
+        Assert.Equal(dayOne, result.Entries[first].EstimatedLastUse.ToUnixTimeSeconds());
+        Assert.Equal(dayTwo, result.Entries[second].EstimatedLastUse.ToUnixTimeSeconds());
+        Assert.Equal(dayTwo + 120, result.Entries[later].EstimatedLastUse.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public void CompactionWithoutALaterEventDoesNotMoveTheSurvivingKeysToCompactionTime()
+    {
+        const uint origin = 1_700_000_000, compaction = origin + 86_400;
+        var older = new CacheKey(1, 1);
+        var newer = new CacheKey(1, 2);
+        var result = CacheBinlogReader.Parse(Concat(
+            BinlogBuilder.Header(true, origin),
+            BinlogBuilder.MultiStore(true,
+                BinlogBuilder.StoreWithTime(older, 1, 8, 1, Place(1), compaction, origin + 2),
+                BinlogBuilder.StoreWithTime(newer, 1, 8, 1, Place(2), compaction, origin + 3))), 0);
+
+        Assert.Equal(origin + 2, result.Entries[older].EstimatedLastUse.ToUnixTimeSeconds());
+        Assert.Equal(origin + 3, result.Entries[newer].EstimatedLastUse.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public void ClockCorrectionAndNamedAccessLeaveOtherCompactedTimestampsIntact()
+    {
+        const uint origin = 1_700_000_000, adjusted = origin - 3500;
+        var untouched = new CacheKey(1, 1);
+        var accessed = new CacheKey(1, 2);
+        var result = CacheBinlogReader.Parse(Concat(
+            BinlogBuilder.Header(true, origin),
+            BinlogBuilder.MultiStore(true,
+                BinlogBuilder.StoreWithTime(untouched, 1, 8, 1, Place(1), origin + 100, origin + 20),
+                BinlogBuilder.StoreWithTime(accessed, 1, 8, 1, Place(2), origin + 100, origin + 30)),
+            BinlogBuilder.MultiAccess(origin + 30, adjusted),
+            BinlogBuilder.MultiAccess(origin + 40, adjusted + 10, accessed)), 0);
+
+        Assert.Equal(origin + 20, result.Entries[untouched].EstimatedLastUse.ToUnixTimeSeconds());
+        Assert.Equal(adjusted + 10, result.Entries[accessed].EstimatedLastUse.ToUnixTimeSeconds());
+    }
+
+    [Theory]
+    [InlineData(false, 0u, true)]
+    [InlineData(true, 0u, false)]
+    [InlineData(false, 60u, false)]
+    public void OnlyAnAdjacentMatchingStoreCanDateTheNewestCompactedEntries(bool hasInterveningRemove, uint wallTimeDifference, bool confirmsDate)
+    {
+        const uint origin = 1_785_000_000, day = 86_400;
+        const uint compactionWall = origin + 20 * day, newestRelative = origin + 6 * day;
+        var appendedWall = compactionWall - wallTimeDifference;
+        var older = new CacheKey(1, 1);
+        var newer = new CacheKey(1, 2);
+        var appended = new CacheKey(1, 3);
+        var result = CacheBinlogReader.Parse(Concat(
+            BinlogBuilder.Header(true, origin),
+            BinlogBuilder.MultiStore(true,
+                BinlogBuilder.StoreWithTime(older, 1, 8, 1, Place(1), compactionWall, origin + 2 * day),
+                BinlogBuilder.StoreWithTime(newer, 1, 8, 1, Place(2), compactionWall, newestRelative)),
+            hasInterveningRemove ? BinlogBuilder.MultiRemove(new CacheKey(1, 4)) : [],
+            BinlogBuilder.StoreWithTime(appended, 1, 8, 1, Place(3), appendedWall, newestRelative),
+            BinlogBuilder.MultiAccess(newestRelative, compactionWall - 2 * day)), 0);
+
+        Assert.False(result.Truncated);
+        Assert.Equal(origin + 2 * day, result.Entries[older].EstimatedLastUse.ToUnixTimeSeconds());
+        Assert.Equal(confirmsDate ? compactionWall : newestRelative, result.Entries[newer].EstimatedLastUse.ToUnixTimeSeconds());
+        Assert.Equal(appendedWall, result.Entries[appended].EstimatedLastUse.ToUnixTimeSeconds());
     }
 
     [Fact]
@@ -183,6 +271,51 @@ public sealed class CacheBinlogReaderTests
         Assert.True(result.Truncated);
     }
 
+    [Theory]
+    [InlineData(CacheRecordFormat.TelegramDesktop, false)]
+    [InlineData(CacheRecordFormat.TelegramDesktop, true)]
+    [InlineData(CacheRecordFormat.WideEntrySize, false)]
+    [InlineData(CacheRecordFormat.WideEntrySize, true)]
+    public void AWrongBundlePartTypeStopsBeforeItCanReplaceAValidatedStore(CacheRecordFormat layout, bool withTime)
+    {
+        var key = new CacheKey(0, 700);
+        var first = StorePart(layout, withTime, key, 70, Place(1));
+        var bad = StorePart(layout, withTime, key, 70, Place(2));
+        var later = StorePart(layout, withTime, new CacheKey(1, 0), 70, Place(3));
+        bad[0] = 0x7F;
+        byte[] head = [0x02, 3, .. new byte[14]];
+        var result = CacheBinlogReader.Parse(Concat(BinlogBuilder.Header(withTime), head, first, bad, later), 0);
+
+        Assert.Equal(layout, result.RecordFormat);
+        Assert.Equal(Place(1), Assert.Single(result.Entries).Value.Place);
+        Assert.Equal(0, result.RecordsRead);
+        Assert.Equal(CacheBasicHeader.Size, result.StoppedAtOffset);
+        Assert.Equal(1, result.RejectedRecords);
+        Assert.True(result.Truncated);
+    }
+
+    [Theory]
+    [InlineData(CacheRecordFormat.TelegramDesktop, false)]
+    [InlineData(CacheRecordFormat.TelegramDesktop, true)]
+    [InlineData(CacheRecordFormat.WideEntrySize, false)]
+    [InlineData(CacheRecordFormat.WideEntrySize, true)]
+    public void AutoDetectionRetainsTheValidatedPartsOfTheFirstDamagedBundle(CacheRecordFormat layout, bool withTime)
+    {
+        byte[] Store(CacheKey key, int size) => StorePart(layout, withTime, key, size, Place(1));
+
+        var first = new CacheKey(0x101, 700);
+        var head = new byte[16]; head[0] = 2; head[1] = 3;
+        var result = CacheBinlogReader.Parse(Concat(BinlogBuilder.Header(withTime), head, Store(first, 256),
+            Store(new CacheKey(0x101, 701), 0), Store(new CacheKey(0x101, 702), 256)), 0);
+
+        Assert.Equal(layout, result.RecordFormat);
+        Assert.Equal(first, Assert.Single(result.Entries).Key);
+        Assert.Equal(CacheBasicHeader.Size, result.StoppedAtOffset);
+        Assert.Equal(0, result.RecordsRead);
+        Assert.Equal(1, result.RejectedRecords);
+        Assert.True(result.Truncated);
+    }
+
     [Fact]
     public void AStoreWithSizeZeroIsRejected()
     {
@@ -234,6 +367,22 @@ public sealed class CacheBinlogReaderTests
     }
 
     [Fact]
+    public void ALogWithoutTimeTrackingStopsBeforeAnAccessBundle()
+    {
+        var key = new CacheKey(1, 10);
+        var header = BinlogBuilder.Header(trackEstimatedTime: false);
+        var store = BinlogBuilder.CompactStore(key, 256, 1, Place(1), withTime: false);
+        var access = BinlogBuilder.MultiAccess(1_700_000_000, 1_700_000_000, key);
+
+        var result = CacheBinlogReader.Parse(Concat(header, store, access), version: 0);
+
+        Assert.True(result.Truncated);
+        Assert.Equal(header.Length + store.Length, result.StoppedAtOffset);
+        Assert.Equal(0, result.MultiAccessRecords);
+        Assert.Equal(DateTimeOffset.UnixEpoch, Assert.Single(result.Entries).Value.EstimatedLastUse);
+    }
+
+    [Fact]
     public void AnUnsupportedFormatIsRejected()
     {
         var header = BinlogBuilder.Header(trackEstimatedTime: false);
@@ -264,6 +413,19 @@ public sealed class CacheBinlogReaderTests
         Assert.Equal(expected, place.ToRelativePath());
         Assert.Equal(rawHex, place.ToHex());
         Assert.Equal(place, PlaceId.FromHex(place.ToHex()));
+    }
+
+    [Fact]
+    public void PlaceIdOwnsItsBytesWhileUsedAsASetKey()
+    {
+        byte[] input = [1, 2, 3, 4, 5, 6, 7];
+        var place = new PlaceId(input);
+        var places = new HashSet<PlaceId> { place };
+
+        input[0] = 10;
+
+        Assert.Equal("01020304050607", place.ToHex());
+        Assert.Contains(place, places);
     }
 
     [Fact]

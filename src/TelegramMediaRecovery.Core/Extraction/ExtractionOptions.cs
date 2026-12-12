@@ -1,4 +1,5 @@
 using TelegramMediaRecovery.Core.Cache;
+using TelegramMediaRecovery.Core.Localization;
 using TelegramMediaRecovery.Core.Media;
 
 namespace TelegramMediaRecovery.Core.Extraction;
@@ -50,6 +51,14 @@ public enum SkipReason
 
     /// <summary>Anything the tool could not classify.</summary>
     Unknown,
+
+    /// <summary>Skipped because part of the streamed file was missing at export time.</summary>
+    MissingFragments,
+
+    /// <summary>Recovery could not verify the requested coverage.</summary>
+    InspectionIncomplete,
+    /// <summary>Validated media could not be staged or published to the output folder.</summary>
+    OutputWriteFailed,
 }
 
 /// <summary>
@@ -75,7 +84,7 @@ public sealed class ExtractionOptions
     /// <summary>Keep values that are not recognisable media, as <c>.bin</c>.</summary>
     public bool KeepUnknownContent { get; init; }
 
-    /// <summary>Write content that could not be identified into <c>.bin</c> files as well.</summary>
+    /// <summary>Include the unknown media kind in the filter when unknown content is kept.</summary>
     public bool IncludeUnknownKind { get; init; } = true;
 
     /// <summary>Only these media kinds; empty means all.</summary>
@@ -99,20 +108,24 @@ public sealed class ExtractionOptions
     /// <summary>Also try to recover TDEF files that no live binlog entry references.</summary>
     public bool ScanOrphans { get; init; } = true;
 
-    /// <summary>Skip files whose output already exists (used together with the manifest).</summary>
+    /// <summary>Reuse matching files from previous manifests when their recorded evidence covers the new recovery.</summary>
     public bool Resume { get; init; }
 
     /// <summary>Write a CSV manifest next to the output.</summary>
     public bool WriteManifest { get; init; } = true;
 
-    /// <summary>Write a JSON-lines manifest next to the output.</summary>
+    /// <summary>Write a JSON manifest next to the output.</summary>
     public bool WriteJsonManifest { get; init; }
 
     /// <summary>Write a browsable HTML gallery next to the output.</summary>
     public bool WriteHtmlReport { get; init; }
 
-    /// <summary>Compute the SHA-256 of every written file and de-duplicate on it.</summary>
+    /// <summary>Display language of the HTML gallery.</summary>
+    public UiLanguage ReportLanguage { get; init; } = UiLanguage.English;
+
+    /// <summary>Compute SHA-256 and de-duplicate files with matching bytes and sufficient recovery evidence.</summary>
     public bool ComputeHashes { get; init; } = true;
+    internal bool NeedsContentHash => ComputeHashes || Resume;
 
     /// <summary>Prefix every output file name with its estimated date, e.g. <c>20260901-142233_</c>.</summary>
     public bool DatedFileNames { get; init; }
@@ -134,6 +147,27 @@ public sealed class ExtractionOptions
 
     /// <summary>Cancels a running extraction.</summary>
     public CancellationToken CancellationToken { get; init; } = CancellationToken.None;
+
+    internal static bool IsValidMinimumCoverage(double coverage) => coverage is >= 0 and <= 1;
+
+    internal void Validate()
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(OutputDirectory);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxFilesPerDatabase);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxDegreeOfParallelism);
+        ArgumentOutOfRangeException.ThrowIfNegative(MaxEntrySize);
+        if (!ByteSize.IsValidRange(MinimumSize, MaximumSize == 0 ? null : MaximumSize))
+        {
+            var key = MinimumSize < 0 || MaximumSize < 0 ? "InvalidSize" : "InvalidSizeRange";
+            throw UiText.WithMessageKey(new ArgumentException(UiText.English[key], nameof(MinimumSize)), key);
+        }
+        if (!IsValidMinimumCoverage(MinimumCoverage))
+        {
+            const string key = "InvalidRecoveryCoverage";
+            throw UiText.WithMessageKey(
+                new ArgumentOutOfRangeException(nameof(MinimumCoverage), MinimumCoverage, UiText.English[key]), key);
+        }
+    }
 
     internal void Trace(string message) => Log?.Invoke(message);
 }

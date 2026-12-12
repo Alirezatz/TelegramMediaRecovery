@@ -20,12 +20,19 @@ namespace TelegramMediaRecovery.Core.Crypto;
 /// </remarks>
 public static class MtpAesKey
 {
+    internal const int MessageKeySize = 16;
+
     /// <summary>Minimum key length required by the schedule.</summary>
     public const int RequiredKeySize = 136;
 
     /// <summary>Derives the AES-256 key and the 32-byte IGE IV for one blob.</summary>
     public static (byte[] Key, byte[] Iv) Derive(ReadOnlySpan<byte> msgKey, ReadOnlySpan<byte> localKey)
     {
+        if (msgKey.Length != MessageKeySize)
+        {
+            throw new ArgumentException($"The message key must be {MessageKeySize} bytes.", nameof(msgKey));
+        }
+
         if (localKey.Length < RequiredKeySize)
         {
             throw new ArgumentException(
@@ -33,48 +40,47 @@ public static class MtpAesKey
                 nameof(localKey));
         }
 
-        var a = SHA1.HashData(Concat2(msgKey, localKey.Slice(8, 32)));
-        var b = SHA1.HashData(Concat4(localKey.Slice(40, 16), msgKey, localKey.Slice(56, 16), default));
-        var c = SHA1.HashData(Concat2(localKey.Slice(72, 32), msgKey));
-        var d = SHA1.HashData(Concat2(msgKey, localKey.Slice(104, 32)));
+        const int HashSize = SHA1.HashSizeInBytes;
+        Span<byte> input = stackalloc byte[MessageKeySize + 32];
+        Span<byte> digests = stackalloc byte[4 * HashSize];
+        var a = digests[..HashSize];
+        var b = digests.Slice(HashSize, HashSize);
+        var c = digests.Slice(2 * HashSize, HashSize);
+        var d = digests[(3 * HashSize)..];
+        try
+        {
+            msgKey.CopyTo(input);
+            localKey.Slice(8, 32).CopyTo(input[16..]);
+            SHA1.HashData(input, a);
 
-        var key = Concat3(a.AsSpan(0, 8), b.AsSpan(8, 12), c.AsSpan(4, 12));
-        var iv = Concat4(a.AsSpan(8, 12), b.AsSpan(0, 8), c.AsSpan(16, 4), d.AsSpan(0, 8));
-        return (key, iv);
-    }
+            localKey.Slice(40, 16).CopyTo(input);
+            msgKey.CopyTo(input[16..]);
+            localKey.Slice(56, 16).CopyTo(input[32..]);
+            SHA1.HashData(input, b);
 
-    private static byte[] Concat2(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
-    {
-        var result = new byte[a.Length + b.Length];
-        a.CopyTo(result);
-        b.CopyTo(result.AsSpan(a.Length));
-        return result;
-    }
+            localKey.Slice(72, 32).CopyTo(input);
+            msgKey.CopyTo(input[32..]);
+            SHA1.HashData(input, c);
 
-    private static byte[] Concat3(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b, ReadOnlySpan<byte> c)
-    {
-        var result = new byte[a.Length + b.Length + c.Length];
-        a.CopyTo(result);
-        b.CopyTo(result.AsSpan(a.Length));
-        c.CopyTo(result.AsSpan(a.Length + b.Length));
-        return result;
-    }
+            msgKey.CopyTo(input);
+            localKey.Slice(104, 32).CopyTo(input[16..]);
+            SHA1.HashData(input, d);
 
-    private static byte[] Concat4(
-        ReadOnlySpan<byte> a,
-        ReadOnlySpan<byte> b,
-        ReadOnlySpan<byte> c,
-        ReadOnlySpan<byte> d)
-    {
-        var result = new byte[a.Length + b.Length + c.Length + d.Length];
-        var offset = 0;
-        a.CopyTo(result.AsSpan(offset));
-        offset += a.Length;
-        b.CopyTo(result.AsSpan(offset));
-        offset += b.Length;
-        c.CopyTo(result.AsSpan(offset));
-        offset += c.Length;
-        d.CopyTo(result.AsSpan(offset));
-        return result;
+            var key = new byte[AesIge.KeySize];
+            var iv = new byte[AesIge.IvSize];
+            a[..8].CopyTo(key);
+            b[8..].CopyTo(key.AsSpan(8));
+            c[4..16].CopyTo(key.AsSpan(20));
+            a[8..].CopyTo(iv);
+            b[..8].CopyTo(iv.AsSpan(12));
+            c[16..].CopyTo(iv.AsSpan(20));
+            d[..8].CopyTo(iv.AsSpan(24));
+            return (key, iv);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(input);
+            CryptographicOperations.ZeroMemory(digests);
+        }
     }
 }

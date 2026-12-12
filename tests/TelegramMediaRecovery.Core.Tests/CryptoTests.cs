@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 
 namespace TelegramMediaRecovery.Core.Tests;
 
@@ -86,6 +87,26 @@ public sealed class CryptoTests
     }
 
     [Fact]
+    public void CtrUsesTheConfiguredOffsetOnlyWhenAnOffsetIsOmitted()
+    {
+        using var cipher = new AesCtrCipher(new byte[32], new byte[16]);
+        var fromStart = new byte[16];
+        var fromBlockTwo = new byte[16];
+        cipher.Transform(fromStart);
+        cipher.Transform(fromBlockTwo, firstBlockIndex: 2);
+
+        cipher.SetCounter(2);
+        var configured = new byte[16];
+        var explicitZero = new byte[16];
+        cipher.Transform(explicitZero, firstBlockIndex: 0, cancellationToken: default);
+        cipher.Transform(configured);
+
+        Assert.NotEqual(fromStart, fromBlockTwo);
+        Assert.Equal(fromStart, explicitZero);
+        Assert.Equal(fromBlockTwo, configured);
+    }
+
+    [Fact]
     public void CounterIncrementCarriesFromTheLastByte()
     {
         var counter = new byte[16];
@@ -106,6 +127,17 @@ public sealed class CryptoTests
         var counter = Enumerable.Repeat((byte)0xFF, 16).ToArray();
         var incremented = AesCtrCipher.AddBlockIndex(counter, 1);
         Assert.All(incremented, b => Assert.Equal(0, b));
+    }
+
+    [Fact]
+    public void ZeroBlockOffsetReturnsAnIndependentCounter()
+    {
+        var counter = new byte[16];
+        counter[15] = 7;
+        var copy = AesCtrCipher.AddBlockIndex(counter, 0);
+
+        Assert.NotSame(counter, copy);
+        Assert.Equal(counter, copy);
     }
 
     [Fact]
@@ -130,6 +162,33 @@ public sealed class CryptoTests
         Assert.Throws<ArgumentException>(() => AesIge.Decrypt(new byte[17], new byte[32], new byte[32]));
     }
 
+    [Theory]
+    [InlineData(31)]
+    [InlineData(33)]
+    public void AesIgeRejectsKeysThatAreNot256Bits(int keyLength)
+    {
+        Assert.Throws<ArgumentException>("key", () => AesIge.Decrypt(new byte[16], new byte[keyLength], new byte[32]));
+        Assert.Throws<ArgumentException>("key", () => AesIge.Encrypt(new byte[16], new byte[keyLength], new byte[32]));
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(17)]
+    public void OldMtpScheduleRequiresA16ByteMessageKey(int messageKeyLength) =>
+        Assert.Throws<ArgumentException>("msgKey", () => MtpAesKey.Derive(new byte[messageKeyLength], new byte[256]));
+
+    [Theory]
+    [InlineData(LocalKey.LegacyKeySize)]
+    [InlineData(LocalKey.ShortKeySize)]
+    public void LocalKeyOwnsItsInputBytes(int size)
+    {
+        var bytes = Enumerable.Repeat((byte)0x5A, size).ToArray();
+        var localKey = new LocalKey(bytes);
+        Array.Clear(bytes);
+
+        Assert.All(localKey.ToArray(), value => Assert.Equal(0x5A, (int)value));
+    }
+
     [Fact]
     public void LocalBlobCipherRoundTripsAndDetectsAWrongKey()
     {
@@ -148,6 +207,22 @@ public sealed class CryptoTests
     }
 
     [Fact]
+    public void LocalBlobCipherMatchesAnIndependentEnvelope()
+    {
+        // Produced with Node's OpenSSL-backed SHA-1 and AES block transform.
+        // The 44-byte payload plus its length fills three blocks without random padding.
+        var wrappingKey = Enumerable.Range(0, 256).Select(static index => (byte)(1 + 3 * index)).ToArray();
+        var payload = Convert.FromHexString(
+            "0114273A4D60738699ACBFD2E5F80B1E3144576A7D90A3B6C9DCEF0215283B4E6174879AADC0D3E6F90C1F32");
+        var blob = Convert.FromHexString(
+            "65F5AC02B80F1A351913F9CFE308ECA9B9262816A9706504C9FF73A3E6D3C0D4"
+            + "A59D04EBE5DAFD1E6EFFC42A003D44D6A4CA26B98E145985DCBDF27A755DAEF0");
+
+        Assert.Equal(payload, LocalBlobCipher.Decrypt(blob, wrappingKey));
+        Assert.Equal(blob, LocalBlobCipher.Encrypt(payload, wrappingKey));
+    }
+
+    [Fact]
     public void PasscodeDerivationIsStableAndPasscodeSensitive()
     {
         var salt = RandomNumber(32);
@@ -163,9 +238,25 @@ public sealed class CryptoTests
     }
 
     [Fact]
-    public void StorageEncryptionKeySplitsTheLocalKeyInHalf()
+    public void PasscodeDerivationMatchesIndependentUtf8Vectors()
     {
-        var keyBytes = RandomNumber(256);
+        // SHA-256 fingerprints of 256-byte derivations computed with Node's PBKDF2.
+        var salt = Enumerable.Range(0, 32).Select(static index => (byte)(7 * index)).ToArray();
+        const string Passcode = "\u4e2d\u6587\U0001f9ea";
+        var modern = PasscodeKeyDerivation.DeriveModern(Passcode, salt);
+        var legacy = PasscodeKeyDerivation.DeriveLegacy(Passcode, salt);
+
+        Assert.Equal("7C0B13DD3DFA6184461F1D447F8BF0D4A53A68D88F9D440DBD96E9F7B9BC9D7D", Convert.ToHexString(SHA256.HashData(modern)));
+        Assert.Equal("F6641D61677CC1272900C242F1E426587457FB39C029A4C45996BEB7A44441EB", Convert.ToHexString(SHA256.HashData(legacy)));
+    }
+
+    [Theory]
+    [InlineData(LocalKey.LegacyKeySize)]
+    [InlineData(LocalKey.ShortKeySize)]
+    public void StorageEncryptionKeySplitsTheLocalKeyInHalf(int size)
+    {
+        var keyBytes = RandomNumber(size);
+        var half = size / 2;
         var key = new LocalKey(keyBytes);
         var salt = RandomNumber(64);
         var crypto = new StorageEncryptionKey(key);
@@ -176,10 +267,10 @@ public sealed class CryptoTests
         Assert.Equal(32, ctrKey.Length);
         Assert.Equal(16, iv.Length);
         Assert.Equal(
-            System.Security.Cryptography.SHA256.HashData([.. keyBytes[..128], .. salt[..32]]),
+            SHA256.HashData([.. keyBytes[..half], .. salt[..32]]),
             ctrKey);
         Assert.Equal(
-            System.Security.Cryptography.SHA256.HashData([.. keyBytes[128..], .. salt[32..]])[..16],
+            SHA256.HashData([.. keyBytes[half..], .. salt[32..]])[..16],
             iv);
     }
 
