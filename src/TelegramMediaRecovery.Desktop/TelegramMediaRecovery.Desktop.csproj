@@ -6,6 +6,8 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>TelegramMediaRecovery.Desktop</RootNamespace>
     <AssemblyName>TelegramMediaRecovery</AssemblyName>
+    <!-- docs/images/telegram-media-recovery-logo.svg, with the -small.svg master at 16 and 20 px. -->
+    <ApplicationIcon>Assets\TelegramMediaRecovery.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 
@@ -17,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Resource Include="$(ApplicationIcon)" />
     <InternalsVisibleTo Include="TelegramMediaRecovery.Desktop.Tests" />
   </ItemGroup>
 

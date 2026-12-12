@@ -4,6 +4,7 @@
         xmlns:vm="clr-namespace:TelegramMediaRecovery.Desktop.ViewModels"
         xmlns:views="clr-namespace:TelegramMediaRecovery.Desktop.Views"
         Title="{Binding Text[AppTitle], Mode=OneWay}" Language="{Binding WindowLanguage, Mode=OneWay}"
+        Icon="/TelegramMediaRecovery;component/Assets/TelegramMediaRecovery.ico"
         Width="1440" Height="920" MinWidth="630" MinHeight="480"
         WindowStartupLocation="CenterScreen" Background="{StaticResource CanvasBrush}"
         FontFamily="Segoe UI" FontSize="13" Foreground="{StaticResource InkBrush}"
