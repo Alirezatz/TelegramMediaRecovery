@@ -1,6 +1,7 @@
 using TelegramMediaRecovery.Core.Cache;
 using TelegramMediaRecovery.Core.Crypto;
 using TelegramMediaRecovery.Core.Extraction;
+using TelegramMediaRecovery.Core.Localization;
 using TelegramMediaRecovery.Core.Media;
 
 
@@ -22,31 +23,29 @@ public static class Program
         }
         catch (CommandLineException ex)
         {
-            console.Error($"error: {ex.Message}");
-            console.Error("Run 'tmr --help' for usage.");
+            console.Error(console.Text.Format("CliError", ex.Describe(console.Text)));
+            console.Error(console.Text["CliHelpHint"]);
             return 2;
         }
         catch (LocalBlobCipher.WrongPasscodeException ex)
         {
-            console.Error($"error: {ex.Message}");
+            console.Error(console.Text.Format("CliError", console.Text.Describe(ex, "CliWrongPasscode")));
             return 3;
         }
         catch (OperationCanceledException)
         {
-            console.Error("cancelled.");
-            return 130;
+            return ReportCancellation(console);
         }
         catch (Exception ex)
         {
-            console.Error($"error: {ex.Message}");
+            console.Error(console.Text.Format("CliError", console.Text.Describe(ex)));
             return 1;
         }
     }
 
     private static int Run(string[] args, SystemConsole console)
     {
-        var arguments = CommandLineArguments.Parse(args);
-
+        var arguments = CommandLineArguments.Parse(args, console.UseLanguage);
         if (arguments.ShowHelp)
         {
             CommandLineArguments.WriteHelp(console);
@@ -54,28 +53,38 @@ public static class Program
         }
 
         using var cancellation = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) =>
-        {
-            e.Cancel = true;
-            console.Warn("cancelling ...");
-            cancellation.Cancel();
-        };
+        Console.CancelKeyPress += OnCancel;
+        try { return Run(arguments, console, cancellation.Token); }
+        finally { Console.CancelKeyPress -= OnCancel; }
 
-        var tdata = arguments.TdataPath ?? DefaultTdataPath();
+        void OnCancel(object? sender, ConsoleCancelEventArgs e)
+        {
+            try { cancellation.Cancel(); }
+            catch (ObjectDisposedException) { return; }
+            e.Cancel = true;
+            console.Warn(console.Text["CliCancelling"]);
+        }
+    }
+
+    internal static int Run(CommandLineArguments arguments, SystemConsole console, CancellationToken token)
+    {
+        var text = console.Text;
+        var tdata = arguments.TdataPath ?? DefaultTdataPath(token);
         if (!Directory.Exists(tdata))
         {
-            throw new CommandLineException($"--tdata is not a directory: {tdata}");
+            throw new CommandLineException(new UiMessage("CliInvalidTdata", tdata));
         }
 
-        var passcode = arguments.Passcode ?? ReadPasscode(console);
+        var passcode = arguments.Passcode ?? ReadPasscode(console, token);
 
-        console.Info($"tdata: {Path.GetFullPath(tdata)}");
-        var key = LocalKeyLoader.Load(tdata, passcode, console.Info);
-        console.Info($"local key: {key.Length} bytes");
+        var source = Path.GetFullPath(tdata);
+        console.Info(text.Format("CliTdata", source));
+        var cacheSource = LocalKeyLoader.LoadProfiles(source, passcode, text.Language == UiLanguage.English ? console.Info : console.Debug, token);
+        if (cacheSource.FirstKeyLength is { } length) { console.Info(text.Format("CliLocalKey", length)); }
 
         if (arguments.ListOnly)
         {
-            return Inventory(tdata, key, arguments, console);
+            return Inventory(cacheSource, arguments, console, token);
         }
 
         var options = new ExtractionOptions
@@ -99,73 +108,145 @@ public static class Program
             WriteManifest = true,
             WriteJsonManifest = arguments.JsonManifest,
             WriteHtmlReport = arguments.HtmlReport,
-            Log = console.Debug,
-            Progress = new ConsoleProgress(),
-            CancellationToken = cancellation.Token,
+            ReportLanguage = text.Language,
+            Log = console.IsVerbose ? console.Debug : null,
+            Progress = new ConsoleProgress(text),
+            CancellationToken = token,
         };
 
         // The engine writes manifest.csv, skipped.csv and, when asked,
         // manifest.json and index.html next to the recovered files.
-        var report = new ExtractionEngine(options).Run(tdata, key);
+        try
+        {
+            var report = new ExtractionEngine(options).Run(cacheSource, console.Warn);
+            PrintReport(report);
+            if (report.HasWriteFailures) { return 1; }
+            if (!report.HasReadableIndex && report.Items.Count == 0)
+            {
+                return ReportUnreadableIndexes(console, report.LockedProfile);
+            }
+            return 0;
+        }
+        catch (ExtractionCancelledException error)
+        {
+            PrintReport(error.Report);
+            return ReportCancellation(console);
+        }
 
-        ConsoleSummary.Print(report, console);
-        return 0;
+        void PrintReport(ExtractionReport report)
+        {
+            if (console.IsVerbose) { PrintFileLog(report, console); }
+            ConsoleSummary.Print(report, console, source);
+            foreach (var failure in report.ReportFailures)
+            {
+                console.Warn(text.Format("ExportReportFileFailed", failure.FileName, text.Describe(failure.Error)));
+            }
+        }
     }
 
-    private static int Inventory(string tdata, LocalKey key, CommandLineArguments arguments, SystemConsole console)
+    // Log the final outcomes, after the engine has tried any alternate copies.
+    private static void PrintFileLog(ExtractionReport report, SystemConsole console)
     {
-        foreach (var database in CacheDatabaseLocator.Discover(tdata))
+        var text = console.Text;
+        foreach (var item in report.Items)
         {
-            var versions = database.Versions();
-            console.Info($"{database}: {versions.Count} version folder(s)");
+            console.Debug(text.Format("CliVerboseSaved", item.RelativePath, Format.Bytes(item.Size)));
+        }
+        foreach (var item in report.Skipped)
+        {
+            var reference = item.Key.IsValid ? item.Key.ToString() : item.Place;
+            console.Debug(text.Format("CliVerboseSkipped", item.Account, item.Database, reference, text["CliSkip" + item.Reason]));
+        }
+    }
+
+    private static int ReportCancellation(SystemConsole console)
+    {
+        console.Error(console.Text["CliCancelled"]);
+        return 130;
+    }
+
+    private static int Inventory(CacheSource source, CommandLineArguments arguments, SystemConsole console, CancellationToken token)
+    {
+        var text = console.Text;
+        var discovery = source.Discover(arguments.Accounts, arguments.Databases, token);
+        foreach (var warning in discovery.Warnings) { console.Warn(warning.Render(text)); }
+        if (discovery.Databases.Count == 0)
+        {
+            if (discovery.LockedProfile is { } locked) { throw locked; }
+            if (discovery.Warnings.Count == 0) { return 0; }
+            console.Error(text.Format("CliError", text["NoUsableCacheProfiles"]));
+            return 1;
+        }
+        var hasReadableIndex = false;
+        foreach (var database in discovery.Databases)
+        {
+            token.ThrowIfCancellationRequested();
+            var versions = CacheVersionStore.SelectGenerations(database.Path, !arguments.LiveVersionOnly, console.Warn, token, text);
+            console.Info(text.Format("CliInventoryDatabase", database, versions.Count));
             foreach (var version in versions)
             {
-                try
+                token.ThrowIfCancellationRequested();
+                if (version.BinlogPath is null)
                 {
-                    var parsed = CacheBinlogReader.ReadFile(version.BinlogPath, key, version.Number);
-                    console.Info(
-                        $"  version {version.Number}: {parsed.Entries.Count} live entries, "
-                        + $"{parsed.RecordsRead} records, trackTime={parsed.Header.TrackEstimatedTime}");
+                    console.Info(text.Format("CliInventoryNoIndex", version.Number));
+                    continue;
                 }
-                catch (Exception ex) when (ex is IOException or InvalidDataException)
+                var parsed = CacheIndexReader.ReplayGeneration(version, database.LocalKey, CacheRecordLayout.MaxEntrySize, token,
+                    warning => console.Warn(warning.Render(text)), reportFallback: !arguments.LiveVersionOnly)?.Primary;
+                token.ThrowIfCancellationRequested();
+                if (parsed is not null)
                 {
-                    console.Warn($"  version {version.Number}: {ex.Message}");
+                    hasReadableIndex |= parsed.HasReadableIndex;
+                    console.Info(text.Format("CliInventoryVersion", version.Number, parsed.Entries.Count,
+                        parsed.RecordsRead, parsed.Header.TrackEstimatedTime));
                 }
             }
         }
 
-        _ = arguments;
-        return 0;
+        token.ThrowIfCancellationRequested();
+        return hasReadableIndex ? 0 : ReportUnreadableIndexes(console, discovery.LockedProfile);
     }
 
-    private static string DefaultTdataPath()
+    private static int ReportUnreadableIndexes(SystemConsole console, LocalBlobCipher.WrongPasscodeException? locked)
     {
-        var here = AppContext.BaseDirectory;
-        var probe = new DirectoryInfo(here);
+        if (locked is not null) { throw locked; }
+        console.Error(console.Text.Format("CliError", console.Text["UnreadableIndexes"]));
+        return 1;
+    }
+
+    private static string DefaultTdataPath(CancellationToken cancellationToken)
+    {
+        var workingSource = Path.Combine(Environment.CurrentDirectory, "tdata");
+        if (LocalKeyLoader.HasKeyFile(workingSource, cancellationToken)) { return workingSource; }
+
+        var probe = new DirectoryInfo(AppContext.BaseDirectory);
         for (var level = 0; level < 4 && probe is not null; level++, probe = probe.Parent)
         {
             var candidate = Path.Combine(probe.FullName, "tdata");
-            if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "key_datas")))
-            {
-                return candidate;
-            }
+            if (LocalKeyLoader.HasKeyFile(candidate, cancellationToken)) { return candidate; }
         }
 
-        return Path.Combine(Environment.CurrentDirectory, "tdata");
+        return workingSource;
     }
 
-    private static string ReadPasscode(SystemConsole console)
+    private static string ReadPasscode(SystemConsole console, CancellationToken token)
     {
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TMR_PASSCODE")))
-        {
-            return Environment.GetEnvironmentVariable("TMR_PASSCODE")!;
-        }
+        var supplied = Environment.GetEnvironmentVariable("TMR_PASSCODE");
+        if (!string.IsNullOrEmpty(supplied)) { return supplied; }
 
-        console.Info("No passcode given; press Enter if the local passcode is empty.");
-        var value = Console.ReadLine();
-        return value ?? string.Empty;
+        console.Info(console.Text["CliPasscodePrompt"]);
+        return console.ReadPasscode(token);
     }
 }
 
 /// <summary>Raised for bad command-line input.</summary>
-public sealed class CommandLineException(string message) : Exception(message);
+public sealed class CommandLineException : Exception
+{
+    private readonly UiMessage? _message;
+
+    public CommandLineException(string message) : base(message) { }
+
+    internal CommandLineException(UiMessage message) : base(message.Render(UiText.English)) => _message = message;
+
+    internal string Describe(UiText text) => _message?.Render(text) ?? Message;
+}

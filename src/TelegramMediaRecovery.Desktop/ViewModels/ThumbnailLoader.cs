@@ -7,6 +7,17 @@ namespace TelegramMediaRecovery.Desktop.ViewModels;
 /// <summary>Two decode workers, a bounded visible-first queue and an LRU of frozen thumbnails. UI-thread owned.</summary>
 internal sealed class ThumbnailLoader
 {
+    internal sealed record VideoCover(BitmapSource? Image, IReadOnlyList<(RecoveryItem Item, long Revision)> Sources)
+    {
+        public bool IsCurrent => Sources.All(source => source.Revision == source.Item.PreviewContentRevision);
+    }
+    private sealed record Thumbnail(MediaFormat Format, BitmapSource? Image, long Revision, VideoCover? Cover = null)
+    {
+        public bool IsCurrent(MediaItemViewModel row) => Format == row.Format
+            && (Cover?.IsCurrent ?? Revision == row.Item.PreviewContentRevision);
+    }
+    private sealed record CachedThumbnail(Thumbnail Thumbnail, LinkedListNode<string> Node);
+
     private sealed class Request(MediaItemViewModel item, RecoverySession session, CancellationToken token, int generation)
     {
         public MediaItemViewModel Item { get; } = item;
@@ -16,7 +27,7 @@ internal sealed class ThumbnailLoader
         public TaskCompletionSource<bool> Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public LinkedListNode<Request>? Node { get; set; }
     }
-    private readonly Dictionary<string, (BitmapSource Image, LinkedListNode<string> Node)> _cache = [];
+    private readonly Dictionary<string, CachedThumbnail> _cache = [];
     private readonly LinkedList<string> _lru = [];
     private readonly Dictionary<string, Request> _requests = [];
     private readonly LinkedList<Request> _queue = [];
@@ -26,12 +37,21 @@ internal sealed class ThumbnailLoader
 
     public Task EnsureAsync(MediaItemViewModel item, RecoverySession session, CancellationToken token)
     {
-        if (token.IsCancellationRequested || item.Item.Format.Kind is not (MediaKind.Image or MediaKind.Animation)) { return Task.CompletedTask; }
+        if (token.IsCancellationRequested) { return Task.CompletedTask; }
+        if (item.Format.Kind is not (MediaKind.Image or MediaKind.Animation)
+            && (item.Format.Kind != MediaKind.Video || item.Item.VideoThumbnails.Count == 0))
+        {
+            return Task.CompletedTask;
+        }
         if (_cache.TryGetValue(item.Item.Id, out var cached))
         {
-            _lru.Remove(cached.Node); _lru.AddFirst(cached.Node);
-            item.SetThumbnail(cached.Image);
-            return Task.CompletedTask;
+            if (cached.Thumbnail.IsCurrent(item))
+            {
+                _lru.Remove(cached.Node); _lru.AddFirst(cached.Node);
+                item.SetThumbnail(cached.Thumbnail.Image!);
+                return Task.CompletedTask;
+            }
+            Invalidate(item);
         }
         if (item.Thumbnail is not null) { return Task.CompletedTask; }
         if (_requests.TryGetValue(item.Item.Id, out var existing) && !existing.Cancellation.IsCancellationRequested) { return existing.Ready.Task; }
@@ -45,7 +65,7 @@ internal sealed class ThumbnailLoader
 
     public void Release(MediaItemViewModel item)
     {
-        if (!_requests.TryGetValue(item.Item.Id, out var request)) { return; }
+        if (!_requests.TryGetValue(item.Item.Id, out var request) || !ReferenceEquals(request.Item, item)) { return; }
         request.Cancellation.Cancel();
         if (request.Node is not null)
         {
@@ -68,10 +88,26 @@ internal sealed class ThumbnailLoader
         var token = request.Cancellation.Token;
         try
         {
-            var image = await Task.Run(() => PreviewRenderer.Decode(request.Session.ReadPreviewBytes(request.Item.Item, token), request.Item.Item.Format.Extension, 104), token);
-            if (token.IsCancellationRequested || request.Generation != _generation) { return; }
-            if (_cache.Remove(request.Item.Item.Id, out var previous)) { _lru.Remove(previous.Node); }
-            _cache[request.Item.Item.Id] = (image, _lru.AddFirst(request.Item.Item.Id));
+            var item = request.Item.Item;
+            Thumbnail thumbnail;
+            do
+            {
+                var format = request.Item.Format;
+                if (format.Kind == MediaKind.Video)
+                {
+                    var cover = await ReadCurrentCoverAsync(request.Session, item, 104, token);
+                    thumbnail = new Thumbnail(format, cover.Image, 0, cover);
+                }
+                else
+                {
+                    thumbnail = await Task.Run(() => ReadImage(request.Session, item, format, token), token);
+                }
+                if (token.IsCancellationRequested || request.Generation != _generation) { return; }
+            }
+            while (!thumbnail.IsCurrent(request.Item));
+            if (thumbnail.Image is not { } image) { return; }
+            if (_cache.Remove(item.Id, out var previous)) { _lru.Remove(previous.Node); }
+            _cache[item.Id] = new CachedThumbnail(thumbnail, _lru.AddFirst(item.Id));
             while (_cache.Count > 180) { _cache.Remove(_lru.Last!.Value); _lru.RemoveLast(); }
             request.Item.SetThumbnail(image);
         }
@@ -85,7 +121,57 @@ internal sealed class ThumbnailLoader
         }
     }
 
-    public void Reset()
+    private static Thumbnail ReadImage(RecoverySession session, RecoveryItem item, MediaFormat format, CancellationToken token)
+    {
+        var revision = item.PreviewContentRevision;
+        BitmapSource? image = null;
+        try
+        {
+            var bytes = session.ReadPreviewBytes(item, out revision, token);
+            image = PreviewRenderer.Decode(bytes, format.Extension, 104, token);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested && PreviewErrors.IsExpected(ex)) { }
+        return new Thumbnail(format, image, revision);
+    }
+
+    internal static async Task<VideoCover> ReadCurrentCoverAsync(RecoverySession session, RecoveryItem item, int maximum, CancellationToken token)
+    {
+        VideoCover cover;
+        do { cover = await Task.Run(() => ReadVideoCover(session, item, maximum, token), token); }
+        while (!cover.IsCurrent);
+        return cover;
+    }
+
+    private static VideoCover ReadVideoCover(RecoverySession session, RecoveryItem item, int maximum, CancellationToken token)
+    {
+        var sources = new List<(RecoveryItem Item, long Revision)>();
+        foreach (var cover in item.VideoThumbnails)
+        {
+            token.ThrowIfCancellationRequested();
+            var revision = cover.PreviewContentRevision;
+            BitmapSource? image = null;
+            try
+            {
+                var bytes = session.ReadPreviewBytes(cover, out revision, token);
+                image = PreviewRenderer.Decode(bytes, cover.Format.Extension, maximum, token);
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested && PreviewErrors.IsExpected(ex)) { }
+            sources.Add((cover, revision));
+            if (image is not null) { return new VideoCover(image, sources); }
+        }
+        return new VideoCover(null, sources);
+    }
+
+    public bool Invalidate(MediaItemViewModel item)
+    {
+        if (_cache.TryGetValue(item.Item.Id, out var existing) && existing.Thumbnail.IsCurrent(item)) { return false; }
+        Release(item);
+        if (_cache.Remove(item.Item.Id, out var cached)) { _lru.Remove(cached.Node); }
+        item.ClearThumbnail();
+        return true;
+    }
+
+    public void CancelPending()
     {
         _generation++;
         foreach (var request in _requests.Values.ToArray())
@@ -93,7 +179,15 @@ internal sealed class ThumbnailLoader
             request.Cancellation.Cancel();
             if (request.Node is not null) { request.Cancellation.Dispose(); request.Ready.TrySetResult(true); }
         }
-        _queue.Clear(); _requests.Clear(); _cache.Clear(); _lru.Clear();
+        _queue.Clear();
+        _requests.Clear();
+    }
+
+    public void Reset()
+    {
+        CancelPending();
+        _cache.Clear();
+        _lru.Clear();
     }
     public async Task StopAsync() { Reset(); await Task.WhenAll(_running.Select(r => r.Ready.Task)); }
 }

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
 
@@ -32,41 +33,55 @@ public sealed class AesCtrCipher : IDisposable
     private readonly byte[] _initialIv = new byte[BlockSize];
     private readonly byte[] _counter = new byte[BlockSize];
     private readonly byte[] _keystream = new byte[BlockSize];
+    private long _defaultBlockIndex;
     private bool _disposed;
 
     /// <summary>Creates a CTR cipher whose counter starts at <paramref name="iv"/>.</summary>
     public AesCtrCipher(byte[] key, ReadOnlySpan<byte> iv)
     {
+        ArgumentNullException.ThrowIfNull(key);
         if (iv.Length != BlockSize)
         {
             throw new ArgumentException($"The CTR counter block must be {BlockSize} bytes.", nameof(iv));
         }
 
         _aes = Aes.Create();
-        _aes.Mode = CipherMode.ECB;
-        _aes.Padding = PaddingMode.None;
-        _aes.Key = key;
-
-        // CTR mode only ever needs the *forward* AES permutation: the keystream is
-        // produced by encrypting the counter. Using a decryptor here would apply
-        // the inverse cipher and silently yield garbage.
-        _block = _aes.CreateEncryptor();
+        try
+        {
+            _aes.Mode = CipherMode.ECB;
+            _aes.Padding = PaddingMode.None;
+            _aes.SetKey(key);
+            // Encrypt the counters in both directions to produce the same keystream.
+            _block = _aes.CreateEncryptor();
+        }
+        catch
+        {
+            _aes.Dispose();
+            throw;
+        }
         iv.CopyTo(_initialIv);
-        _initialIv.CopyTo(_counter, 0);
     }
+
+    /// <summary>
+    /// Applies the keystream in place. An omitted offset uses the starting block set by
+    /// <see cref="SetCounter"/>, or block zero when no starting block was set.
+    /// </summary>
+    public void Transform(Span<byte> buffer, long? firstBlockIndex = null, CancellationToken cancellationToken = default) =>
+        Transform(buffer, firstBlockIndex ?? _defaultBlockIndex, cancellationToken);
 
     /// <summary>
     /// Applies the keystream to <paramref name="buffer"/> in place, starting at
     /// block <paramref name="firstBlockIndex"/>.
     /// </summary>
-    public void Transform(Span<byte> buffer, long firstBlockIndex = 0, CancellationToken cancellationToken = default)
+    public void Transform(Span<byte> buffer, long firstBlockIndex, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (buffer.IsEmpty)
         {
             return;
         }
 
-        SetCounter(firstBlockIndex);
+        WriteCounter(_initialIv, firstBlockIndex, _counter);
         if (buffer.Length < 256)
         {
             for (var offset = 0; offset < buffer.Length; offset += BlockSize)
@@ -115,36 +130,32 @@ public sealed class AesCtrCipher : IDisposable
     }
 
     /// <summary>
-    /// Rewinds the counter to <paramref name="firstBlockIndex"/> relative to the
-    /// IV the cipher was created with, so a caller can read any part of the
-    /// container without replaying everything before it.
+    /// Sets the starting block used when a later transform omits its block offset.
+    /// Each call still starts relative to the original IV.
     /// </summary>
-    public void SetCounter(long firstBlockIndex)
-    {
-        AddBlockIndex(_initialIv, firstBlockIndex).CopyTo(_counter, 0);
-    }
+    public void SetCounter(long firstBlockIndex) => _defaultBlockIndex = firstBlockIndex;
 
     /// <summary>
-    /// Mirrors <c>CtrState::incrementedIv()</c>: a big-endian 128-bit addition
-    /// that carries from byte 15 towards byte 0.
+    /// Returns a new counter after a big-endian 128-bit addition, matching
+    /// <c>CtrState::incrementedIv()</c>.
     /// </summary>
     public static byte[] AddBlockIndex(byte[] counter, long blockIndex)
     {
-        if (blockIndex == 0)
+        ArgumentNullException.ThrowIfNull(counter);
+        if (counter.Length != BlockSize)
         {
-            return counter;
+            throw new ArgumentException($"The CTR counter block must be {BlockSize} bytes.", nameof(counter));
         }
 
-        var result = (byte[])counter.Clone();
-        long carry = blockIndex;
-        for (var i = result.Length - 1; i >= 0 && carry != 0; i--)
-        {
-            var sum = result[i] + (carry & 0xFF);
-            result[i] = (byte)sum;
-            carry = (carry >> 8) + (sum >> 8);
-        }
-
+        var result = new byte[BlockSize];
+        WriteCounter(counter, blockIndex, result);
         return result;
+    }
+
+    internal static void WriteCounter(ReadOnlySpan<byte> initial, long blockIndex, Span<byte> destination)
+    {
+        var value = BinaryPrimitives.ReadUInt128BigEndian(initial);
+        BinaryPrimitives.WriteUInt128BigEndian(destination, unchecked(value + (UInt128)blockIndex));
     }
 
     /// <summary>One-shot helper: decrypts (or encrypts) a block-aligned buffer.</summary>
@@ -174,6 +185,9 @@ public sealed class AesCtrCipher : IDisposable
         }
 
         _disposed = true;
+        CryptographicOperations.ZeroMemory(_initialIv);
+        CryptographicOperations.ZeroMemory(_counter);
+        CryptographicOperations.ZeroMemory(_keystream);
         _block.Dispose();
         _aes.Dispose();
     }

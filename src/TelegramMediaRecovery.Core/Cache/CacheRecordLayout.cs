@@ -51,22 +51,37 @@ public static class CacheRecordLayout
     /// <c>Store::getSize()</c> and <c>DatabaseObject::processRecordStoreGeneric()</c>.
     /// EntrySize is three adjacent bytes; StoreWithTime appends 16 bytes.
     /// </summary>
-    internal static StoreFields FieldsFor(CacheRecordFormat format) => format == CacheRecordFormat.WideEntrySize
-        ? new(Store, EntrySizeOffset, 8, PlaceOffset, ChecksumOffset, KeyOffset)
-        : new(32, 2, 1, 5, 12, 16);
+    internal static StoreFields FieldsFor(CacheRecordFormat format) =>
+        format == CacheRecordFormat.WideEntrySize ? Wide : Compact;
+
+    private static readonly StoreFields Wide = new(Store, 8, 8, 32, 40, 48);
+    private static readonly StoreFields Compact = new(32, 2, 1, 5, 12, 16);
 
     internal readonly record struct StoreFields(int StoreSize, int SizeOffset, int SizeStride,
         int PlaceOffset, int ChecksumOffset, int KeyOffset)
     {
+        public int RecordSize(bool trackEstimatedTime) => StoreSize + (trackEstimatedTime ? StoreTimeSize : 0);
+
         public int ReadSize(ReadOnlySpan<byte> record) => record[SizeOffset]
             | (record[SizeOffset + SizeStride] << 8) | (record[SizeOffset + 2 * SizeStride] << 16);
+
+        // The wide layout puts each size byte in a uint64 with the high bytes cleared.
+        public bool HasCanonicalSize(ReadOnlySpan<byte> record) => SizeStride == 1
+            || (BinaryPrimitives.ReadUInt64LittleEndian(record[SizeOffset..]) <= byte.MaxValue
+                && BinaryPrimitives.ReadUInt64LittleEndian(record[(SizeOffset + SizeStride)..]) <= byte.MaxValue
+                && BinaryPrimitives.ReadUInt64LittleEndian(record[(SizeOffset + 2 * SizeStride)..]) <= byte.MaxValue);
+
+        public ReadOnlySpan<byte> PlaceBytes(ReadOnlySpan<byte> record) => record.Slice(PlaceOffset, PlaceId.Size);
+        public uint ReadChecksum(ReadOnlySpan<byte> record) => BinaryPrimitives.ReadUInt32LittleEndian(record[ChecksumOffset..]);
+        public CacheKey ReadKey(ReadOnlySpan<byte> record) => PartKeyOf(record[KeyOffset..]);
+        public (ulong Relative, uint SystemTime) ReadTime(ReadOnlySpan<byte> record) => ReadTimePoint(record[StoreSize..]);
     }
 
     /// <summary>Size of <c>Store</c>.</summary>
     public const int Store = 64;
 
     /// <summary>Size of <c>StoreWithTime</c>.</summary>
-    public const int StoreWithTime = 80;
+    public const int StoreWithTime = Store + StoreTimeSize;
 
     /// <summary>Size of the head of every <c>Multi*</c> record.</summary>
     public const int MultiHead = 16;
@@ -74,25 +89,16 @@ public static class CacheRecordLayout
     /// <summary>Size of a <c>Key</c> part.</summary>
     public const int Key = 16;
 
-    // --- Store field offsets -------------------------------------------------
     private const int TypeOffset = 0;
     private const int TagOffset = 1;
-    private const int EntrySizeOffset = 8;
-    private const int PlaceOffset = 32;
-    private const int ChecksumOffset = 40;
-    private const int KeyOffset = 48;
-
-    // --- StoreWithTime field offsets ----------------------------------------
-    private const int RelativeLowOffset = 64;
-    private const int RelativeHighOffset = 68;
-    private const int SystemTimeOffset = 72;
+    private const int StoreTimeSize = 16;
 
     /// <summary>Maximum number of parts a <c>Multi*</c> record may declare (<c>kBundledRecordsLimit</c>).</summary>
     public const int MaxBundledRecords = 1 << 24;
 
     /// <summary>
-    /// Hard upper bound for a single cached value: <c>kDataSizeLimit = 8 &lt;&lt; 24</c>,
-    /// i.e. 128 MiB.
+    /// Default recovery limit for a cached value, including place files without an index.
+    /// Store records encode their logical length in three bytes.
     /// </summary>
     public const int MaxEntrySize = 8 << 24;
 
@@ -111,26 +117,16 @@ public static class CacheRecordLayout
     /// meaningful byte, and <c>ReadFrom</c> folds them back together most
     /// significant-last: <c>(e2 &lt;&lt; 16) | (e1 &lt;&lt; 8) | e0</c>.
     /// </remarks>
-    public static int EntrySizeOf(ReadOnlySpan<byte> record)
-    {
-        var e0 = record[EntrySizeOffset];
-        var e1 = record[EntrySizeOffset + 8];
-        var e2 = record[EntrySizeOffset + 16];
-        return (e2 << 16) | (e1 << 8) | e0;
-    }
+    public static int EntrySizeOf(ReadOnlySpan<byte> record) => Wide.ReadSize(record);
 
     /// <summary>Reads the 7-byte place id.</summary>
-    public static byte[] PlaceOf(ReadOnlySpan<byte> record) =>
-        record.Slice(PlaceOffset, Cache.PlaceId.Size).ToArray();
+    public static byte[] PlaceOf(ReadOnlySpan<byte> record) => Wide.PlaceBytes(record).ToArray();
 
     /// <summary>Reads <c>XXH32(value, 0)</c>.</summary>
-    public static uint ChecksumOf(ReadOnlySpan<byte> record) =>
-        BinaryPrimitives.ReadUInt32LittleEndian(record[ChecksumOffset..]);
+    public static uint ChecksumOf(ReadOnlySpan<byte> record) => Wide.ReadChecksum(record);
 
     /// <summary>Reads the 16-byte key.</summary>
-    public static CacheKey KeyOf(ReadOnlySpan<byte> record) => new(
-        BinaryPrimitives.ReadUInt64LittleEndian(record[KeyOffset..]),
-        BinaryPrimitives.ReadUInt64LittleEndian(record[(KeyOffset + 8)..]));
+    public static CacheKey KeyOf(ReadOnlySpan<byte> record) => Wide.ReadKey(record);
 
     /// <summary>Reads the 16-byte key of a <c>Multi*</c> part.</summary>
     public static CacheKey PartKeyOf(ReadOnlySpan<byte> part) => new(
@@ -143,16 +139,16 @@ public static class CacheRecordLayout
 
     /// <summary>Reads <c>EstimatedTimePoint::getRelative()</c> from a <c>StoreWithTime</c>.</summary>
     public static ulong RelativeOf(ReadOnlySpan<byte> record) =>
-        BinaryPrimitives.ReadUInt32LittleEndian(record[RelativeLowOffset..])
-        | ((ulong)BinaryPrimitives.ReadUInt32LittleEndian(record[(RelativeHighOffset)..]) << 32);
+        BinaryPrimitives.ReadUInt64LittleEndian(record[Store..]);
 
     /// <summary>Reads <c>EstimatedTimePoint::system</c> from a <c>StoreWithTime</c>.</summary>
     public static uint SystemTimeOf(ReadOnlySpan<byte> record) =>
-        BinaryPrimitives.ReadUInt32LittleEndian(record[SystemTimeOffset..]);
+        BinaryPrimitives.ReadUInt32LittleEndian(record[(Store + sizeof(ulong))..]);
 
     /// <summary>Reads the 12-byte <c>EstimatedTimePoint</c> of a <c>MultiAccess</c> head.</summary>
     public static (ulong Relative, uint SystemTime) MultiAccessTimeOf(ReadOnlySpan<byte> head) =>
-        (BinaryPrimitives.ReadUInt32LittleEndian(head[4..])
-            | ((ulong)BinaryPrimitives.ReadUInt32LittleEndian(head[8..]) << 32),
-         BinaryPrimitives.ReadUInt32LittleEndian(head[12..]));
+        ReadTimePoint(head[4..]);
+
+    private static (ulong Relative, uint SystemTime) ReadTimePoint(ReadOnlySpan<byte> bytes) =>
+        (BinaryPrimitives.ReadUInt64LittleEndian(bytes), BinaryPrimitives.ReadUInt32LittleEndian(bytes[sizeof(ulong)..]));
 }

@@ -1,5 +1,8 @@
 namespace TelegramMediaRecovery.Core.Cache;
 
+/// <summary>A fully framed but invalid Store. Its place must not be recovered without verification.</summary>
+internal sealed record StoreRejection(PlaceId Place, int Offset, string Field, bool HasPlausibleSize);
+
 /// <summary>
 /// Outcome of parsing one binlog: the live entries plus enough statistics to tell
 /// the user how much of the file we understood.
@@ -59,14 +62,20 @@ public sealed class BinlogParseResult
     /// <summary>Number of <c>MultiAccess</c> bundles.</summary>
     public int MultiAccessRecords { get; }
 
-    /// <summary>Records skipped because their declared size was implausible.</summary>
+    /// <summary>Records rejected due to invalid Store fields or malformed bundles.</summary>
     public int RejectedRecords { get; }
+
+    internal StoreRejection? RejectedStore { get; init; }
 
     /// <summary>Offset the reader stopped at; equals <see cref="PayloadLength"/> when the whole file parsed.</summary>
     public int StoppedAtOffset { get; }
 
-    /// <summary>True when the reader stopped before the end of the payload.</summary>
-    public bool Truncated => StoppedAtOffset < PayloadLength;
+    /// <summary>True when the reader stopped before the end or the index ended with an incomplete encrypted block.</summary>
+    public bool Truncated => StoppedAtOffset < PayloadLength || IncompleteTailBytes != 0;
+
+    internal int IncompleteTailBytes { get; set; }
+
+    internal bool HasReadableIndex => !Truncated || RecordsRead > 0 || Entries.Count > 0;
 
     /// <inheritdoc />
     public override string ToString() =>

@@ -1,3 +1,5 @@
+using TelegramMediaRecovery.Core.Browsing;
+
 namespace TelegramMediaRecovery.Core.Tests;
 
 /// <summary>
@@ -5,6 +7,15 @@ namespace TelegramMediaRecovery.Core.Tests;
 /// </summary>
 public sealed class StreamingTests
 {
+    [Fact]
+    public void PartRoundingRejectsAnUnrepresentableResult()
+    {
+        const int lastBoundary = int.MaxValue / StreamingLayout.PartSize * StreamingLayout.PartSize;
+        Assert.Equal(lastBoundary, StreamingLayout.RoundUpToPart(lastBoundary - 1L));
+        Assert.Throws<OverflowException>(() => StreamingLayout.RoundUpToPart(lastBoundary + 1L));
+        Assert.Throws<OverflowException>(() => StreamingLayout.RoundUpToPart(long.MaxValue));
+    }
+
     [Fact]
     public void ContiguousSerializationIsDetectedByPartAlignment()
     {
@@ -42,6 +53,100 @@ public sealed class StreamingTests
         Assert.Equal(128 * 1024, map.Parts[1].Offset);
         Assert.Equal(first, map.Parts[0].Data.ToArray());
         Assert.Equal(second, map.Parts[1].Data.ToArray());
+    }
+
+    [Fact]
+    public void CombiningMapsCountsAnOverlappingPartOnce()
+    {
+        var bytes = new byte[StreamingLayout.LargePartSize];
+        Array.Fill(bytes, (byte)1);
+        var wide = PartMap.Create([new PartMap.Part(0, bytes.Length, bytes)], bytes.Length);
+        var small = PartMap.FromContiguous(new byte[StreamingLayout.PartSize], StreamingLayout.PartSize);
+
+        var combined = PartMap.Combine(wide, small);
+
+        Assert.Equal(bytes.Length, combined.TotalBytes);
+        var offset = 0;
+        foreach (var part in combined.Parts)
+        {
+            Assert.Equal(offset, part.Offset);
+            Assert.True(part.Data.Span.SequenceEqual(bytes.AsSpan(offset, part.Length)));
+            offset += part.Length;
+        }
+        Assert.Equal(bytes.Length, offset);
+    }
+
+    [Fact]
+    public void LosingAFullyOverlappedBodyDoesNotChangeThePreviewSignature()
+    {
+        var media = BuildJpeg(StreamingLayout.LargePartSize);
+        var header = SerializeMap([Part(0, media)]);
+        var body = media[..StreamingLayout.PartSize];
+        var entries = new[] { Entry(1, 0, header), Entry(1, 1, body) };
+        var both = StreamedFilePlanner.BuildPlan(entries, entry => entry.Key.Low == 0 ? header : body);
+        var remaining = StreamedFilePlanner.BuildPlan(entries, entry => entry.Key.Low == 0 ? header : null);
+
+        Assert.Equal(2, both.Fragments.Count);
+        Assert.Single(remaining.Fragments);
+        Assert.Equal(both.CachedBytes, remaining.CachedBytes);
+        Assert.Equal(VerifiedStreamRead.FromPlan(both, MediaFormat.Binary).ContentSignature,
+            VerifiedStreamRead.FromPlan(remaining, MediaFormat.Binary).ContentSignature);
+    }
+
+    [Fact]
+    public void MappedAndStagedOverlapsAgreeWithPerBytePriority()
+    {
+        using var fixture = new RecoveryFixture();
+        var random = new Random(931);
+        var header = Ranges();
+        var body = Ranges();
+        var values = new[] { Encode(header), Encode(body) };
+        var entries = new[] { Entry(1, 0, values[0]), Entry(1, 1, values[1]) };
+        var path = Path.Combine(fixture.Root, "staged");
+        var result = StreamedFileWriter.Recover(entries, entry => new CacheValueLease(values[entry.Key.Low]),
+            () => StagedFile.CreateNew(path, FileAccess.ReadWrite), 0, false, true, default);
+
+        // Compare each byte independently of how the range merger partitions the winning runs.
+        var parts = header.Concat(body).OrderBy(p => p.Offset).ThenByDescending(p => p.Bytes.Length).ToArray();
+        var expected = new byte[parts.Max(p => p.Offset + p.Bytes.Length)];
+        var cached = 0;
+        for (var offset = 0; offset < expected.Length; offset++)
+        {
+            foreach (var part in parts)
+            {
+                var index = offset - part.Offset;
+                if (index < 0 || index >= part.Bytes.Length) { continue; }
+                expected[offset] = part.Bytes[index];
+                cached++;
+                break;
+            }
+        }
+
+        Assert.Equal(cached, result.Plan.CachedBytes);
+        Assert.Equal(expected, File.ReadAllBytes(path));
+        Assert.Equal(ContentDigest.Compute(expected), result.Sha256);
+        var replay = Path.Combine(fixture.Root, "reopened");
+        Assert.Equal(result.Sha256, StreamedFileWriter.Write(result.Plan, replay));
+        Assert.Equal(expected, File.ReadAllBytes(replay));
+
+        (int Offset, byte[] Bytes)[] Ranges() => Enumerable.Range(0, 40)
+            .Select(i => (i * 32, Enumerable.Repeat((byte)random.Next(1, 256), random.Next(1, 100)).ToArray())).ToArray();
+        static byte[] Encode((int Offset, byte[] Bytes)[] ranges) =>
+            SerializeMap(ranges.Select(p => Part(p.Offset, p.Bytes)).ToArray());
+    }
+
+    [Fact]
+    public void AClippedPartKeepsItsPriorityInASubsequentMerge()
+    {
+        var original = PartMap.FromContiguous([1, 2, 3, 4], fileOffset: 2);
+        var earlier = PartMap.FromContiguous([5, 6, 7, 8], fileOffset: 0);
+        var later = PartMap.FromContiguous([9, 10, 11, 12], fileOffset: 3);
+
+        var combined = PartMap.Combine(PartMap.Combine(original, earlier), later);
+
+        Assert.Equal(7, combined.TotalBytes);
+        Assert.Equal(new byte[] { 5, 6, 7, 8, 3, 4, 12 },
+            combined.Parts.SelectMany(static part => part.Data.ToArray()).ToArray());
     }
 
     [Fact]
@@ -132,6 +237,53 @@ public sealed class StreamingTests
     }
 
     [Fact]
+    public void SvgTextInsideAComplexMapDoesNotTurnItsFramingIntoFileBytes()
+    {
+        var first = Enumerable.Repeat((byte)' ', StreamingLayout.PartSize).ToArray();
+        "<svg xmlns='http://www.w3.org/2000/svg'><!--"u8.CopyTo(first);
+        var last = "--></svg>"u8.ToArray();
+        var lastOffset = 2 * StreamingLayout.PartSize;
+        var value = SerializeMap([Part(0, first), Part(lastOffset, last)]);
+        var plan = StreamedFilePlanner.BuildPlan([Entry(1, 0, value)], _ => value);
+
+        Assert.True(plan.HasGaps);
+        Assert.Equal(lastOffset + last.Length, plan.FileSize);
+        Assert.Equal(first.Length + last.Length, plan.CachedBytes);
+        Assert.Equal("svg", plan.Format.Extension);
+        Assert.Collection(plan.AllParts(),
+            part => Assert.Equal(first, part.Data.ToArray()),
+            part => Assert.Equal(last, part.Data.ToArray()));
+    }
+
+    [Fact]
+    public void ShortRawBodyWhoseFirstSamplesResembleAMapKeepsItsEntireTail()
+    {
+        var raw = RandomBytes(256);
+        SerializeMap([Part(0, new byte[8])]).CopyTo(raw, 0);
+        var plan = StreamedFilePlanner.BuildPlan([Entry(1, 3, raw)], _ => raw);
+
+        var part = Assert.Single(plan.AllParts());
+        Assert.Equal(2L * StreamingLayout.InSlice, part.Offset);
+        Assert.Equal(raw, part.Data.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EmptyFoldedMapAndSerializationPaddingContributeNoFileBytes(bool folded)
+    {
+        var bytes = new byte[folded ? 8192 : StreamingLayout.PartSize - 12];
+        var offset = (folded ? 100 : 3) * StreamingLayout.PartSize;
+        var map = SerializeMap([Part(offset, bytes)]);
+        byte[] value = [.. map, .. new byte[folded ? 4 : 1]];
+        var plan = StreamedFilePlanner.BuildPlan([Entry(1, 0, value)], _ => value);
+
+        Assert.True(plan.Head.IsEmpty);
+        Assert.Equal(bytes.Length, plan.CachedBytes);
+        Assert.Equal(offset, Assert.Single(plan.Ranges).Offset);
+    }
+
+    [Fact]
     public void ACompleteSingleValueHasFullCoverage()
     {
         var jpeg = BuildJpeg(1024);
@@ -139,6 +291,40 @@ public sealed class StreamingTests
 
         Assert.Equal(1.0, plan.Coverage, 3);
         Assert.False(plan.HasGaps);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PlanningSkipsValuesThatDisagreeWithTheIndex(bool wrongSize)
+    {
+        var bytes = RecoveryFixture.Wave(11);
+        var checksum = XxHash32.Compute(bytes);
+        var entry = new CacheEntry(new CacheKey(1, 0), PlaceId.Empty, wrongSize ? bytes.Length + 1 : bytes.Length,
+            wrongSize ? checksum : checksum ^ 1, 0, default, default, 0);
+
+        var plan = StreamedFilePlanner.BuildPlan([entry], _ => bytes);
+
+        Assert.Empty(plan.Fragments);
+        Assert.True(plan.Head.IsEmpty);
+        Assert.Equal(0, plan.CachedBytes);
+    }
+
+    [Fact]
+    public void ReopeningAPlanRejectsChangedBytesAndRemovesTheIncompleteOutput()
+    {
+        using var fixture = new RecoveryFixture();
+        var bytes = RecoveryFixture.Wave(11);
+        var plan = StreamedFilePlanner.BuildPlan([Entry(1, 0, bytes)], _ => bytes);
+        var fragment = Assert.Single(plan.Fragments);
+        var output = Path.Combine(fixture.Root, "changed.wav");
+
+        bytes = RecoveryFixture.Wave(44);
+
+        Assert.Throws<InvalidDataException>(() => StreamedFileWriter.Write(plan, output));
+        Assert.False(File.Exists(output));
+        Assert.Throws<InvalidDataException>(() => plan.AllParts());
+        Assert.Throws<InvalidDataException>(() => fragment.Map);
     }
 
     [Fact]
@@ -166,7 +352,7 @@ public sealed class StreamingTests
         new CacheKey(high, low),
         new PlaceId([1, 2, 3, 4, 5, 6, 7]),
         value.Length,
-        0,
+        XxHash32.Compute(value),
         0,
         DateTimeOffset.UnixEpoch,
         DateTimeOffset.UnixEpoch,

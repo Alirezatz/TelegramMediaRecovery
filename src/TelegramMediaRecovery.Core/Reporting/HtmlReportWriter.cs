@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using TelegramMediaRecovery.Core.Extraction;
+using TelegramMediaRecovery.Core.Localization;
 using TelegramMediaRecovery.Core.Media;
 
 namespace TelegramMediaRecovery.Core.Reporting;
@@ -21,40 +22,123 @@ public static class HtmlReportWriter
     private const int PreviewsPerGroup = 400;
 
     /// <summary>Renders the report next to the extracted files.</summary>
-    public static void Write(string path, ExtractionReport report)
+    public static void Write(string path, ExtractionReport report) => Write(path, report, UiLanguage.English);
+
+    /// <summary>Renders the report using the selected language.</summary>
+    public static void Write(string path, ExtractionReport report, UiLanguage language) =>
+        StagedFile.Replace(path, output => Write(output, report, language, manifestAvailable: false, skipsAvailable: false));
+
+    internal static void Write(Stream output, ExtractionReport report, UiLanguage language, bool manifestAvailable, bool skipsAvailable)
     {
-        var html = Render(report);
-        File.WriteAllText(path, html, new UTF8Encoding(false));
+        using var writer = new StreamWriter(output, new UTF8Encoding(false), leaveOpen: true);
+        Render(writer, report, language, manifestAvailable, skipsAvailable);
     }
 
     /// <summary>Renders the report to a string.</summary>
-    public static string Render(ExtractionReport report)
+    public static string Render(ExtractionReport report) => Render(report, UiLanguage.English);
+
+    /// <summary>Renders the report to a string using the selected language.</summary>
+    public static string Render(ExtractionReport report, UiLanguage language)
     {
-        var root = report.OutputDirectory;
-        var builder = new StringBuilder();
+        using var writer = new StringWriter(CultureInfo.CurrentCulture);
+        Render(writer, report, language, manifestAvailable: false, skipsAvailable: false);
+        return writer.ToString();
+    }
 
-        builder.AppendLine("<!DOCTYPE html>");
-        builder.AppendLine("<html lang=\"en\"><head><meta charset=\"utf-8\">");
-        builder.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
-        builder.AppendLine("<title>Telegram media recovery report</title>");
-        AppendStyle(builder);
-        builder.AppendLine("</head><body>");
+    private sealed class GalleryGroup
+    {
+        public int Count { get; private set; }
+        public List<ExtractedItem> Previews { get; } = [];
 
-        builder.AppendLine("<header>");
-        builder.AppendLine("<h1>Telegram media recovery report</h1>");
-        builder.AppendLine($"<p class=\"sub\">generated {Escape(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))}"
-            + $" &middot; {report.Counters.FilesWritten} files"
-            + $" &middot; {Bytes(report.Counters.BytesWritten)}"
-            + $" &middot; {report.Duration.TotalSeconds:0.0}s</p>");
-        builder.AppendLine("</header>");
-
-        builder.AppendLine("<section><h2>Databases</h2><table><thead><tr>"
-            + "<th>account</th><th>database</th><th>version</th><th>records</th>"
-            + "<th>live entries</th><th>from older versions</th><th>orphans recovered</th>"
-            + "</tr></thead><tbody>");
-        foreach (var database in report.Databases)
+        public void Add(ExtractedItem item)
         {
-            builder.AppendLine("<tr>"
+            if (++Count <= PreviewsPerGroup) { Previews.Add(item); }
+        }
+    }
+
+    private static void Render(TextWriter writer, ExtractionReport report, UiLanguage language, bool manifestAvailable, bool skipsAvailable)
+    {
+        var text = UiText.For(language);
+        var groups = new Dictionary<(string Account, string Database, MediaKind Kind), GalleryGroup>();
+        int partialCount = 0;
+        foreach (var item in report.Items)
+        {
+            var key = (item.Account, item.Database, item.Format.Kind);
+            if (!groups.TryGetValue(key, out var group)) { groups.Add(key, group = new GalleryGroup()); }
+            group.Add(item);
+            if (item.IsPartial) { partialCount++; }
+        }
+
+        writer.WriteLine("<!DOCTYPE html>");
+        var languageTag = language == UiLanguage.SimplifiedChinese ? text.LanguageTag : "en";
+        writer.WriteLine($"<html lang=\"{languageTag}\"><head><meta charset=\"utf-8\">");
+        writer.WriteLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        writer.WriteLine($"<title>{Escape(text["ReportTitle"])}</title>");
+        AppendStyle(writer);
+        writer.WriteLine("</head><body>");
+
+        AppendSummary(writer, text, report, partialCount, manifestAvailable, skipsAvailable);
+        writer.WriteLine("<main>");
+        foreach (var (key, group) in groups.OrderByDescending(static g => g.Value.Count))
+        {
+            AppendGroup(writer, text, report.OutputDirectory, key.Account, key.Database, key.Kind, group);
+        }
+        AppendDatabases(writer, text, report.Databases, report.SourceWarnings);
+        writer.WriteLine("</main></body></html>");
+    }
+
+    private static void AppendSummary(TextWriter writer, UiText text, ExtractionReport report, int partialCount,
+        bool manifestAvailable, bool skipsAvailable)
+    {
+        writer.WriteLine("<header>");
+        writer.WriteLine($"<h1>{Escape(text["ReportTitle"])}</h1>");
+        var generatedAt = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        writer.WriteLine($"<p class=\"sub\">{Escape(text.Format("ReportSummary", generatedAt, report.Duration.TotalSeconds))}</p>");
+        writer.WriteLine("<dl class=\"totals\">");
+        AppendMetric("ReportFilesSaved", report.Counters.FilesWritten.ToString("N0", CultureInfo.InvariantCulture));
+        AppendMetric("ReportValuesSkipped", report.Skipped.Count.ToString("N0", CultureInfo.InvariantCulture));
+        AppendMetric("ReportFilesWithGaps", partialCount.ToString("N0", CultureInfo.InvariantCulture));
+        AppendMetric("ReportOutputSize", ByteSize.Format(report.Counters.BytesWritten));
+        writer.WriteLine("</dl>");
+        var showSkipped = skipsAvailable && report.Skipped.Count > 0;
+        if (manifestAvailable || showSkipped)
+        {
+            writer.WriteLine("<div class=\"downloads\">");
+            if (manifestAvailable)
+            {
+                writer.WriteLine($"<a href=\"manifest.csv\">{Escape(text["ReportManifestLink"])}</a>");
+            }
+            if (showSkipped)
+            {
+                writer.WriteLine($"<a href=\"skipped.csv\">{Escape(text["ViewSkippedFiles"])}</a>");
+            }
+            writer.WriteLine("</div>");
+        }
+        writer.WriteLine("</header>");
+
+        void AppendMetric(string label, string value) =>
+            writer.WriteLine($"<div><dt>{Escape(text[label])}</dt><dd>{Escape(value)}</dd></div>");
+    }
+
+    private static void AppendDatabases(TextWriter writer, UiText text, IReadOnlyList<DatabaseReport> databases,
+        IReadOnlyList<string> sourceWarnings)
+    {
+        if (databases.Count == 0)
+        {
+            AppendWarnings(writer, text, sourceWarnings);
+            return;
+        }
+        var open = sourceWarnings.Count == 0 ? string.Empty : " open";
+        writer.WriteLine($"<details{open}><summary>{Escape(text["ReportDatabases"])}</summary><div class=\"table-wrap\"><table><thead><tr>");
+        foreach (var key in new[] { "ReportAccount", "ReportDatabase", "ReportVersion", "ReportRecords",
+            "ReportLiveEntries", "ReportOlderVersions", "ReportOrphans" })
+        {
+            writer.WriteLine($"<th scope=\"col\">{Escape(text[key])}</th>");
+        }
+        writer.WriteLine("</tr></thead><tbody>");
+        foreach (var database in databases)
+        {
+            writer.WriteLine("<tr>"
                 + $"<td>{Escape(database.Account)}</td>"
                 + $"<td>{Escape(database.Database)}</td>"
                 + $"<td>{database.Version}</td>"
@@ -65,129 +149,144 @@ public static class HtmlReportWriter
                 + "</tr>");
         }
 
-        builder.AppendLine("</tbody></table>");
+        writer.WriteLine("</tbody></table></div>");
 
-        var warnings = report.Databases.SelectMany(static d => d.Warnings.Select(w => $"{d.Account}/{d.Database}: {w}")).ToList();
+        var warnings = sourceWarnings.Concat(databases.SelectMany(static d => d.Warnings.Select(w => $"{d.Account}/{d.Database}: {w}"))).ToList();
+        AppendWarnings(writer, text, warnings);
+        writer.WriteLine("</details>");
+    }
+
+    private static void AppendWarnings(TextWriter writer, UiText text, IReadOnlyList<string> warnings)
+    {
         if (warnings.Count > 0)
         {
-            builder.AppendLine("<h2>Warnings</h2><ul>");
+            writer.WriteLine($"<h2>{Escape(text["ReportWarnings"])}</h2><ul>");
             foreach (var warning in warnings)
             {
-                builder.AppendLine($"<li>{Escape(warning)}</li>");
+                writer.WriteLine($"<li>{Escape(warning)}</li>");
             }
 
-            builder.AppendLine("</ul>");
+            writer.WriteLine("</ul>");
         }
 
-        builder.AppendLine("</section>");
-
-        foreach (var group in report.Items
-                     .GroupBy(static i => (i.Account, i.Database, i.Format.Kind))
-                     .OrderByDescending(static g => g.Count()))
-        {
-            AppendGroup(builder, root, group.Key.Account, group.Key.Database, group.Key.Kind, [.. group]);
-        }
-
-        builder.AppendLine("</body></html>");
-        return builder.ToString();
     }
 
     private static void AppendGroup(
-        StringBuilder builder,
+        TextWriter writer,
+        UiText text,
         string root,
         string account,
         string database,
         MediaKind kind,
-        List<ExtractedItem> items)
+        GalleryGroup items)
     {
-        builder.AppendLine("<section>");
-        builder.AppendLine($"<h2>{Escape(account)} / {Escape(database)} / {Escape(OutputNamer.FolderFor(kind))}"
+        writer.WriteLine("<section>");
+        var category = text.Language == UiLanguage.English ? OutputNamer.FolderFor(kind) : text["Category" + kind];
+        writer.WriteLine($"<h2>{Escape(account)} / {Escape(database)} / {Escape(category)}"
             + $" <span class=\"count\">{items.Count:N0}</span></h2>");
-        builder.AppendLine("<div class=\"grid\">");
+        var gridClass = kind is MediaKind.Audio or MediaKind.Video ? "grid playback-grid" : "grid";
+        writer.WriteLine($"<div class=\"{gridClass}\">");
 
-        foreach (var item in items.Take(PreviewsPerGroup))
+        foreach (var item in items.Previews)
         {
-            builder.AppendLine("<figure>");
-            builder.AppendLine(Preview(root, item));
-            builder.AppendLine(
-                $"<figcaption>{Bytes(item.Size)}"
-                + (item.IsPartial ? $" &middot; {item.Coverage:P0} cached" : string.Empty)
-                + $"<br><span title=\"{Escape(item.Key.ToString())}\">{Escape(item.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}</span></figcaption>");
-            builder.AppendLine("</figure>");
+            writer.WriteLine("<figure>");
+            writer.WriteLine(Preview(root, item, text));
+            var date = item.CacheDate?.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? text["UnknownDate"];
+            writer.WriteLine($"<figcaption><p class=\"facts\" title=\"{Escape(item.Key.ToString())}\">{Escape(ByteSize.Format(item.Size))} &middot; {Escape(date)}</p>");
+            if (item.OriginalLengthUnknown || item.IsPartial)
+            {
+                var coverage = item.Source == "orphan" && item.OriginalLengthUnknown
+                    ? text.Format("ReportOrphanCoverage", CacheCoverage.Format(Math.Floor(item.Coverage * 1000) / 1000))
+                    : item.IsPartial ? text.Format("ReportStreamCoverage", CacheCoverage.Format(item.Coverage))
+                        : text["StreamCompletenessUnknown"];
+                writer.WriteLine($"<p class=\"coverage\">{Escape(coverage)}</p>");
+            }
+            if (item.TailLayoutUncertain) { writer.WriteLine($"<p class=\"coverage\">{Escape(text["StreamTailUncertain"])}</p>"); }
+            if (item.CoverageEvidence?.InspectionLimited == true)
+            {
+                writer.WriteLine($"<p class=\"coverage\">{Escape(text["StreamInspectionIncomplete"])}</p>");
+            }
+            if (item.IsPartial) { writer.WriteLine($"<span class=\"gap\">{Escape(text["GapsDetected"])}</span>"); }
+            writer.WriteLine("</figcaption>");
+            writer.WriteLine("</figure>");
         }
 
-        builder.AppendLine("</div>");
+        writer.WriteLine("</div>");
 
         if (items.Count > PreviewsPerGroup)
         {
-            builder.AppendLine($"<p class=\"sub\">showing the first {PreviewsPerGroup} of {items.Count:N0}; "
-                + "see manifest.csv for the complete list</p>");
+            writer.WriteLine($"<p class=\"sub\">{Escape(text.Format("ReportShown", PreviewsPerGroup, items.Count))}</p>");
         }
 
-        builder.AppendLine("</section>");
+        writer.WriteLine("</section>");
     }
 
-    private static string Preview(string root, ExtractedItem item)
+    private static string Preview(string root, ExtractedItem item, UiText text)
     {
         if (item.OutputPath is null)
         {
-            return "<div class=\"missing\">not written</div>";
+            return $"<div class=\"missing\">{Escape(text["ReportNotWritten"])}</div>";
         }
 
-        var href = WebUtility.HtmlEncode(Relative(root, item.OutputPath));
+        var relativePath = Path.GetRelativePath(root, item.OutputPath).Replace('\\', '/');
+        var href = string.Join('/', relativePath.Split('/').Select(Uri.EscapeDataString));
+        var name = Escape(Path.GetFileName(item.OutputPath));
+        var fileLink = $"<a class=\"filename\" href=\"{href}\">{name}</a>";
         return item.Format.Kind switch
         {
-            MediaKind.Image => $"<a href=\"{href}\"><img loading=\"lazy\" src=\"{href}\" alt=\"\"></a>",
-            MediaKind.Video => $"<video controls preload=\"metadata\" src=\"{href}\"></video>",
-            MediaKind.Audio => $"<audio controls preload=\"metadata\" src=\"{href}\"></audio>",
-            _ => $"<a class=\"doc\" href=\"{href}\">{Escape(item.Format.Extension.ToUpperInvariant())}</a>",
+            MediaKind.Image => $"<a class=\"preview-link\" href=\"{href}\"><img loading=\"lazy\" src=\"{href}\" alt=\"\"><span class=\"filename\">{name}</span></a>",
+            MediaKind.Video => $"<video controls preload=\"metadata\" src=\"{href}\" aria-label=\"{name}\"></video>{fileLink}",
+            MediaKind.Audio => $"<audio controls preload=\"metadata\" src=\"{href}\" aria-label=\"{name}\"></audio>{fileLink}",
+            _ => $"<a class=\"preview-link\" href=\"{href}\"><span class=\"doc\" aria-hidden=\"true\">{Escape(item.Format.Extension.ToUpperInvariant())}</span><span class=\"filename\">{name}</span></a>",
         };
     }
 
-    private static string Relative(string root, string path) =>
-        Path.GetRelativePath(root, path).Replace('\\', '/');
-
-    private static string Bytes(long value)
+    private static void AppendStyle(TextWriter writer)
     {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
-        double size = value;
-        var unit = 0;
-        while (size >= 1024 && unit < units.Length - 1)
-        {
-            size /= 1024;
-            unit++;
-        }
-
-        return unit == 0 ? $"{value} B" : $"{size:0.#} {units[unit]}";
-    }
-
-    private static void AppendStyle(StringBuilder builder)
-    {
-        builder.AppendLine("<style>");
-        builder.AppendLine("""
-            :root{color-scheme:dark light;--bg:#14161a;--fg:#e8eaed;--muted:#9aa0a6;--card:#1d2026;--line:#2b2f36}
-            @media (prefers-color-scheme:light){:root{--bg:#f6f7f9;--fg:#1b1d21;--muted:#5f6368;--card:#fff;--line:#e2e5e9}}
+        writer.WriteLine("<style>");
+        writer.WriteLine("""
+            :root{color-scheme:light dark;--bg:#eef3f7;--fg:#152b3d;--muted:#465d72;--card:#fff;--line:#dbe5ed;--accent:#086c9e;--gap:#725019;--gap-bg:#faeed7}
+            @media (prefers-color-scheme:dark){:root{--bg:#14191f;--fg:#e8edf2;--muted:#acbac8;--card:#202832;--line:#354352;--accent:#91d0f3;--gap:#ffe0a6;--gap-bg:#533b16}}
             *{box-sizing:border-box}
-            body{margin:0;padding:24px;background:var(--bg);color:var(--fg);
+            body{max-width:1240px;margin:auto;padding:clamp(16px,3vw,32px);background:var(--bg);color:var(--fg);
                  font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-            h1{font-size:22px;margin:0 0 4px}
-            h2{font-size:16px;margin:28px 0 12px;font-weight:600}
-            .sub{color:var(--muted);margin:0 0 16px}
+            h1{font-size:26px;margin:0 0 4px}
+            h2{font-size:17px;margin:24px 0 10px;font-weight:600;overflow-wrap:anywhere}
+            .sub{color:var(--muted);margin:0 0 12px}
             .count{color:var(--muted);font-weight:400}
+            .totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 12px}
+            @media (max-width:640px){.totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+            .totals div,figure,details{background:var(--card);border:1px solid var(--line);border-radius:8px}
+            .totals div{padding:10px 12px}
+            dt{color:var(--muted);font-size:12px}
+            dd{margin:2px 0 0;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+            a{color:var(--accent)}
+            a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+            .downloads{display:flex;flex-wrap:wrap;gap:6px 18px}
+            details{margin-top:24px;padding:10px 14px}
+            summary{cursor:pointer;font-weight:600}
+            .table-wrap{overflow:auto}
             table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-            th,td{text-align:left;padding:6px 12px;border-bottom:1px solid var(--line)}
+            th,td{text-align:right;padding:6px 12px;border-bottom:1px solid var(--line)}
+            th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
             th{color:var(--muted);font-weight:600}
-            .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-            figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px;overflow:hidden}
-            figure img,figure video{width:100%;height:130px;object-fit:cover;border-radius:4px;display:block;background:#000}
-            figure audio{width:100%}
-            figcaption{font-size:11px;color:var(--muted);margin-top:6px;text-align:center}
+            .grid{--card-min:182px;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card-min)),1fr))}
+            .playback-grid{--card-min:262px}
+            figure{margin:0;min-width:0;padding:8px}
+            figure img,figure video{width:100%;height:144px;object-fit:contain;border-radius:4px;display:block;background:var(--bg)}
+            figure video{background:#000}
+            figure audio{display:block;width:100%}
+            .preview-link,.filename{display:block}
+            .filename{margin-top:5px;font-weight:650;overflow-wrap:anywhere}
+            figcaption{font-size:12px;color:var(--muted)}
+            .facts,.coverage{margin:4px 0;font-variant-numeric:tabular-nums}
+            .gap{display:inline-block;padding:2px 6px;border-radius:4px;color:var(--gap);background:var(--gap-bg)}
             .doc{display:flex;align-items:center;justify-content:center;height:130px;border-radius:4px;
-                 background:var(--line);color:var(--fg);font-weight:600;text-decoration:none}
+                 background:var(--bg);color:var(--fg);font-weight:600}
             .missing{padding:24px;color:var(--muted)}
             ul{padding-left:20px}
             """);
-        builder.AppendLine("</style>");
+        writer.WriteLine("</style>");
     }
 
     private static string Escape(string value) => WebUtility.HtmlEncode(value);

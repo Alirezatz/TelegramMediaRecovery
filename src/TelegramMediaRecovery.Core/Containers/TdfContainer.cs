@@ -1,6 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace TelegramMediaRecovery.Core.Containers;
 
@@ -38,31 +38,42 @@ public sealed class TdfContainer
     /// <summary>The application version the file was written by.</summary>
     public int Version { get; }
 
-    /// <summary>The QDataStream-serialised payload.</summary>
+    /// <summary>A mutable snapshot of the QDataStream-serialised bytes verified when the file was read.</summary>
     public byte[] Payload { get; }
 
     /// <summary>Reads and validates a container from disk.</summary>
     /// <exception cref="InvalidDataException">Bad magic or bad MD5 signature.</exception>
     public static TdfContainer Read(string path)
     {
-        var raw = File.ReadAllBytes(path);
-
-        if (raw.Length < HeaderSize + SignatureSize || !raw.AsSpan(0, 4).SequenceEqual(Magic))
+        using var stream = OpenRead(path);
+        if (!TryReadHeader(stream, out var version, out var payloadLength))
         {
             throw new InvalidDataException($"Not a TDF$ container: {path}");
         }
+        if (payloadLength > Array.MaxLength) { throw new InvalidDataException($"TDF$ container is too large: {path}"); }
 
-        var version = BinaryPrimitives.ReadInt32LittleEndian(raw.AsSpan(4, 4));
-        var payload = raw.AsSpan(HeaderSize, raw.Length - HeaderSize - SignatureSize).ToArray();
-        var signature = raw.AsSpan(raw.Length - SignatureSize, SignatureSize);
-        var expected = ComputeSignature(payload, version);
-
-        if (!CryptographicOperations.FixedTimeEquals(signature, expected))
+        var payload = new byte[(int)payloadLength];
+        stream.ReadExactly(payload);
+        if (!VerifySignature(stream, version, payload.Length, payload))
         {
             throw new InvalidDataException($"Bad MD5 signature: {path}");
         }
 
         return new TdfContainer(version, payload);
+    }
+
+    internal static FileStream OpenRead(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    internal static bool TryReadHeader(Stream stream, out int version, out long payloadLength)
+    {
+        version = 0;
+        payloadLength = stream.Length - HeaderSize - SignatureSize;
+        Span<byte> header = stackalloc byte[HeaderSize];
+        if (payloadLength < 0 || stream.ReadAtLeast(header, HeaderSize, throwOnEndOfStream: false) != HeaderSize
+            || !header[..4].SequenceEqual(Magic)) { return false; }
+        version = BinaryPrimitives.ReadInt32LittleEndian(header[4..]);
+        return true;
     }
 
     /// <summary>Serialises a payload into a container (used by the tests).</summary>
@@ -72,22 +83,60 @@ public sealed class TdfContainer
         Magic.CopyTo(result);
         BinaryPrimitives.WriteInt32LittleEndian(result.AsSpan(4, 4), version);
         payload.CopyTo(result.AsSpan(HeaderSize, payload.Length));
-        ComputeSignature(payload, version).CopyTo(result, HeaderSize + payload.Length);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        hash.AppendData(payload);
+        FinishSignature(hash, version, payload.Length, result.AsSpan(HeaderSize + payload.Length));
         return result;
     }
 
-    private static byte[] ComputeSignature(ReadOnlySpan<byte> payload, int version)
+    // Continue from an already read payload prefix, verifying the same bytes without materializing the rest.
+    internal static bool VerifySignature(Stream stream, int version, int payloadLength, ReadOnlySpan<byte> prefix,
+        CancellationToken cancellationToken = default, Span<byte> suffix = default)
     {
-        var lengthBytes = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(lengthBytes, payload.Length);
-        var versionBytes = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(versionBytes, version);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        hash.AppendData(prefix);
+        var suffixStart = payloadLength - suffix.Length;
+        if (suffixStart < prefix.Length) { prefix[suffixStart..].CopyTo(suffix); }
+        var remaining = payloadLength - prefix.Length;
+        if (remaining > 0)
+        {
+            var blockSize = Math.Min(remaining, 64 * 1024);
+            var buffer = ArrayPool<byte>.Shared.Rent(blockSize);
+            try
+            {
+                while (remaining > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var next = buffer.AsSpan(0, Math.Min(remaining, blockSize));
+                    stream.ReadExactly(next);
+                    hash.AppendData(next);
+                    var suffixRemaining = Math.Min(remaining, suffix.Length);
+                    var beforeSuffix = remaining - suffixRemaining;
+                    if (beforeSuffix < next.Length)
+                    {
+                        next[beforeSuffix..].CopyTo(suffix[(suffix.Length - suffixRemaining)..]);
+                    }
+                    remaining -= next.Length;
+                }
+            }
+            finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        Span<byte> recorded = stackalloc byte[SignatureSize];
+        Span<byte> expected = stackalloc byte[SignatureSize];
+        stream.ReadExactly(recorded);
+        cancellationToken.ThrowIfCancellationRequested();
+        FinishSignature(hash, version, payloadLength, expected);
+        return CryptographicOperations.FixedTimeEquals(recorded, expected);
+    }
 
-        using var md5 = MD5.Create();
-        md5.TransformBlock(payload.ToArray(), 0, payload.Length, null, 0);
-        md5.TransformBlock(lengthBytes, 0, 4, null, 0);
-        md5.TransformBlock(versionBytes, 0, 4, null, 0);
-        md5.TransformFinalBlock(Magic.ToArray(), 0, Magic.Length);
-        return md5.Hash!;
+    private static void FinishSignature(IncrementalHash hash, int version, int payloadLength, Span<byte> destination)
+    {
+        Span<byte> suffix = stackalloc byte[12];
+        BinaryPrimitives.WriteInt32LittleEndian(suffix, payloadLength);
+        BinaryPrimitives.WriteInt32LittleEndian(suffix[4..], version);
+        Magic.CopyTo(suffix[8..]);
+        hash.AppendData(suffix);
+        hash.GetHashAndReset(destination);
     }
 }

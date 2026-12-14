@@ -6,21 +6,23 @@ namespace TelegramMediaRecovery.Core.Media;
 public sealed class SliceFragment
 {
     private readonly Func<CacheEntry, CacheValueLease?> _open;
-    internal SliceFragment(CacheEntry entry, int sliceNumber, IReadOnlyList<PartMap.Range> parts,
+    internal SliceFragment(CacheValueSource source, int sliceNumber, IReadOnlyList<PartMap.Range> parts,
         bool isContiguous, Func<CacheEntry, CacheValueLease?> open)
     {
-        Entry = entry;
+        Source = source;
         SliceNumber = sliceNumber;
         Parts = parts;
         IsContiguous = isContiguous;
         _open = open;
     }
-    public CacheEntry Entry { get; }
+    internal CacheValueSource Source { get; }
+    public CacheEntry Entry => Source.Entry;
     public int SliceNumber { get; }
     public IReadOnlyList<PartMap.Range> Parts { get; }
     public bool IsContiguous { get; }
     public bool IsHeader => SliceNumber == 0;
-    internal CacheValueLease Open() => _open(Entry)
+    internal CacheValueLease? TryOpen() => _open(Entry);
+    internal CacheValueLease Open() => TryOpen()
         ?? throw new InvalidDataException("A cached fragment changed. Scan the data source again.");
 
     /// <summary>Compatibility accessor that explicitly materializes this value. Use Parts for metadata.</summary>
@@ -37,10 +39,11 @@ public sealed class SliceFragment
 
 /// <summary>A non-overlapping output range pointing into one source value.</summary>
 public readonly record struct StreamedPart(SliceFragment Fragment, long Offset, int Length, int ValueOffset,
-    long OriginOffset, int OriginLength)
+    long OriginOffset, int OriginLength) : IStreamExtent<StreamedPart>
 {
     public long End => Offset + Length;
-    internal StreamedPart Slice(long start, long end) => this with
+    internal bool IsStaged { get; init; }
+    StreamedPart IStreamExtent<StreamedPart>.Slice(long start, long end) => this with
     {
         Offset = start,
         Length = checked((int)(end - start)),
@@ -52,29 +55,55 @@ public readonly record struct StreamedPart(SliceFragment Fragment, long Offset, 
 public sealed class StreamedFilePlan
 {
     internal StreamedFilePlan(CacheKey baseKey, IReadOnlyList<SliceFragment> fragments, IReadOnlyList<StreamedPart> ranges,
-        long fileSize, bool hasHeader, bool looksLikeHeaderMap, byte[] head)
+        long fileSize, long minimumExpectedSize, bool tailLayoutUncertain, bool hasHeader, bool looksLikeHeaderMap,
+        ReadOnlyMemory<byte> head, MediaFormat format, VerifiedStreamExtent verifiedExtent)
     {
         BaseKey = baseKey;
         Fragments = fragments;
         Ranges = ranges;
         FileSize = fileSize;
+        MinimumExpectedSize = Math.Max(fileSize, minimumExpectedSize);
+        VerifiedExtent = verifiedExtent;
+        TailLayoutUncertain = tailLayoutUncertain;
         CachedBytes = ranges.Sum(p => (long)p.Length);
+        LatestUse = fragments.Count == 0 ? default : fragments.Max(fragment => fragment.Entry.EstimatedLastUse);
         HasHeader = hasHeader;
         LooksLikeHeaderMap = looksLikeHeaderMap;
         Head = head;
+        Format = format;
     }
     public CacheKey BaseKey { get; }
     public IReadOnlyList<SliceFragment> Fragments { get; }
     public IReadOnlyList<StreamedPart> Ranges { get; }
+    /// <summary>The fragment that supplied the first recovered byte in output order.</summary>
+    internal CacheValueSource FirstSource => Ranges[0].Fragment.Source;
+    // A fully overlapped fragment still contributes its timestamp and evidence about the original length.
+    internal bool UsesFallbackIndex => Fragments.Any(fragment => fragment.Entry.FromFallbackIndex);
+    internal DateTimeOffset LatestUse { get; }
     public ReadOnlyMemory<byte> Head { get; }
+    internal MediaFormat Format { get; }
     public long FileSize { get; }
+    /// <summary>Minimum length for the selected layout, including independent index and container bounds.</summary>
+    public long MinimumExpectedSize { get; }
+    /// <summary>A final cache value admits multiple layouts without conclusive evidence to resolve them.</summary>
+    public bool TailLayoutUncertain { get; }
+    internal CacheEntry? ConfirmedRawTail { get; init; }
+    internal VerifiedStreamExtent VerifiedExtent { get; }
     public long CachedBytes { get; }
     public bool HasHeader { get; }
     public bool LooksLikeHeaderMap { get; }
-    public double Coverage => FileSize <= 0 ? 0 : Math.Min(1, (double)CachedBytes / FileSize);
-    public bool HasGaps => CachedBytes < FileSize;
-    public StreamedFilePlan WithMinimumSize(long minimumSize) => minimumSize <= FileSize ? this
-        : new StreamedFilePlan(BaseKey, Fragments, Ranges, minimumSize, HasHeader, LooksLikeHeaderMap, Head.ToArray());
+    public double Coverage => MinimumExpectedSize == 0 ? 0 : (double)CachedBytes / MinimumExpectedSize;
+    public bool HasGaps => CachedBytes < MinimumExpectedSize;
+    internal bool InspectionLimited { get; init; }
+    internal bool IsProvisionalFormat { get; init; }
+    public StreamedFilePlan WithMinimumSize(long minimumSize) => WithPriorExtent(minimumSize, 0);
+
+    internal StreamedFilePlan WithPriorExtent(long writtenExtent, long expectedSize) =>
+        writtenExtent <= VerifiedExtent.Written && expectedSize <= VerifiedExtent.Minimum ? this
+            : new StreamedFilePlan(BaseKey, Fragments, Ranges, Math.Max(FileSize, writtenExtent), Math.Max(MinimumExpectedSize, expectedSize),
+                TailLayoutUncertain, HasHeader, LooksLikeHeaderMap, Head, Format,
+                VerifiedExtent.Include(new(writtenExtent, Math.Max(writtenExtent, expectedSize))))
+            { ConfirmedRawTail = this.ConfirmedRawTail, InspectionLimited = this.InspectionLimited, IsProvisionalFormat = this.IsProvisionalFormat };
 
     /// <summary>Explicitly materializes all parts for callers that need bytes. Recovery uses Ranges instead.</summary>
     public IReadOnlyList<PartMap.Part> AllParts()
@@ -90,153 +119,4 @@ public sealed class StreamedFilePlan
         return result;
     }
     public override string ToString() => $"{BaseKey}: {CachedBytes}/{FileSize} bytes ({Coverage:P1}) in {Fragments.Count} fragments";
-}
-
-/// <summary>Resolves overlap priorities while retaining only source ranges. Earlier offsets win; equal offsets keep the longer part.</summary>
-internal sealed class StreamExtentMap
-{
-    private readonly List<StreamedPart> _ranges = [];
-    public IReadOnlyList<StreamedPart> Ranges => _ranges;
-    public IReadOnlyList<StreamedPart> Add(StreamedPart part)
-    {
-        var first = 0;
-        var upper = _ranges.Count;
-        while (first < upper)
-        {
-            var middle = (first + upper) / 2;
-            if (_ranges[middle].End <= part.Offset) { first = middle + 1; } else { upper = middle; }
-        }
-        var last = first;
-        var replacements = new List<StreamedPart>();
-        var writes = new List<StreamedPart>();
-        var cursor = part.Offset;
-        void AddNew(long start, long end)
-        {
-            if (end <= start) { return; }
-            var range = part.Slice(start, end);
-            Append(replacements, range);
-            Append(writes, range);
-        }
-        while (last < _ranges.Count && _ranges[last].Offset < part.End)
-        {
-            var previous = _ranges[last++];
-            if (previous.Offset < part.Offset) { replacements.Add(previous.Slice(previous.Offset, part.Offset)); }
-            var start = Math.Max(part.Offset, previous.Offset);
-            var end = Math.Min(part.End, previous.End);
-            AddNew(cursor, start);
-            if (previous.OriginOffset < part.OriginOffset
-                || (previous.OriginOffset == part.OriginOffset && previous.OriginLength >= part.OriginLength))
-            {
-                replacements.Add(previous.Slice(start, end));
-            }
-            else { AddNew(start, end); }
-            cursor = end;
-            if (previous.End > part.End) { replacements.Add(previous.Slice(part.End, previous.End)); }
-        }
-        AddNew(cursor, part.End);
-        _ranges.RemoveRange(first, last - first);
-        _ranges.InsertRange(first, replacements);
-        return writes;
-    }
-
-    private static void Append(List<StreamedPart> parts, StreamedPart part)
-    {
-        if (parts.Count > 0 && parts[^1] is var previous && previous.Fragment == part.Fragment
-            && previous.End == part.Offset && previous.ValueOffset + previous.Length == part.ValueOffset
-            && previous.OriginOffset == part.OriginOffset && previous.OriginLength == part.OriginLength)
-        {
-            parts[^1] = previous with { Length = previous.Length + part.Length };
-        }
-        else { parts.Add(part); }
-    }
-}
-
-/// <summary>Groups full file identities and inspects one source value at a time.</summary>
-public static class StreamedFilePlanner
-{
-    public static IReadOnlyList<IGrouping<CacheKey, CacheEntry>> GroupByFile(IEnumerable<CacheEntry> entries) => entries
-        .Where(e => e.Key.IsValid).GroupBy(e => BaseKey(e.Key)).ToList();
-
-    public static StreamedFilePlan BuildPlan(IEnumerable<CacheEntry> group, Func<CacheEntry, ReadOnlyMemory<byte>?> readValue) =>
-        BuildVerifiedPlan(group, entry => readValue(entry) is { } memory ? new CacheValueLease(memory) : null);
-
-    internal static StreamedFilePlan BuildVerifiedPlan(IEnumerable<CacheEntry> group, Func<CacheEntry, CacheValueLease?> open,
-        Action<StreamedPart, ReadOnlyMemory<byte>>? consume = null, CancellationToken cancellationToken = default)
-    {
-        var ordered = group.OrderBy(e => e.Key.Low).ToArray();
-        if (ordered.Length == 0) { throw new ArgumentException("A streamed file needs at least one entry.", nameof(group)); }
-        var baseKey = BaseKey(ordered[0].Key);
-        var fragments = new List<SliceFragment>();
-        var extents = new StreamExtentMap();
-        var looksLikeHeaderMap = false;
-        var head = Array.Empty<byte>();
-        foreach (var entry in ordered)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var delta = entry.Key.Low - baseKey.Low;
-            if (entry.Key.High != baseKey.High || delta > StreamingLayout.MaxSlices) { continue; }
-            using var value = open(entry);
-            if (value is null || value.Memory.IsEmpty) { continue; }
-            var sliceNumber = (int)delta;
-            var parts = ReadRanges(value.Memory.Span, sliceNumber, out var contiguous, out var headerMap);
-            looksLikeHeaderMap |= headerMap;
-            var fragment = new SliceFragment(entry, sliceNumber, parts, contiguous, open);
-            fragments.Add(fragment);
-            foreach (var part in parts)
-            {
-                var candidate = new StreamedPart(fragment, part.Offset, part.Length, part.ValueOffset, part.Offset, part.Length);
-                foreach (var write in extents.Add(candidate))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var bytes = value.Memory.Slice(write.ValueOffset, write.Length);
-                    if (write.Offset == 0) { head = bytes.Span[..Math.Min(bytes.Length, 4096)].ToArray(); }
-                    consume?.Invoke(write, bytes);
-                }
-            }
-        }
-        var ranges = extents.Ranges.ToArray();
-        return new StreamedFilePlan(baseKey, fragments, ranges, ranges.Length == 0 ? 0 : ranges[^1].End,
-            fragments.Any(f => f.IsHeader), looksLikeHeaderMap, head);
-    }
-
-    private static CacheKey BaseKey(CacheKey key) => new(key.High, key.Low & ~0x1FFUL);
-
-    private static List<PartMap.Range> ReadRanges(ReadOnlySpan<byte> value, int sliceNumber, out bool contiguous, out bool headerMap)
-    {
-        headerMap = false;
-        var offset = (long)Math.Max(0, sliceNumber - 1) * StreamingLayout.InSlice;
-        var raw = MediaSniffer.LooksLikeMedia(value[..Math.Min(512, value.Length)]);
-        if (sliceNumber == 0 && !raw && PartMap.TryReadRanges(value, 1L << 40, out var header, out var consumed))
-        {
-            headerMap = true;
-            contiguous = false;
-            if (consumed < value.Length)
-            {
-                if (PartMap.TryReadRanges(value[consumed..], StreamingLayout.InSlice, out var included, out _))
-                {
-                    header.AddRange(included.Select(p => p with { ValueOffset = p.ValueOffset + consumed }));
-                }
-                else { header.AddRange(RawRanges(value.Length - consumed, 0, consumed)); }
-            }
-            return header;
-        }
-        if (sliceNumber != 0 && !raw && value.Length % StreamingLayout.PartSize != 0
-            && PartMap.TryReadRanges(value, StreamingLayout.InSlice, out var map, out _))
-        {
-            contiguous = false;
-            return map.Select(p => p with { Offset = p.Offset + offset }).ToList();
-        }
-        contiguous = true;
-        return RawRanges(value.Length, offset, 0);
-    }
-
-    private static List<PartMap.Range> RawRanges(int length, long fileOffset, int valueOffset)
-    {
-        var ranges = new List<PartMap.Range>();
-        for (var index = 0; index < length; index += StreamingLayout.PartSize)
-        {
-            ranges.Add(new PartMap.Range(fileOffset + index, Math.Min(StreamingLayout.PartSize, length - index), valueOffset + index));
-        }
-        return ranges;
-    }
 }

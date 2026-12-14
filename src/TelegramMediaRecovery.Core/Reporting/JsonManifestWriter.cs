@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -21,18 +20,27 @@ public static class JsonManifestWriter
     };
 
     /// <summary>Serialises the report and writes it.</summary>
-    public static void WriteJson(string path, ExtractionReport report)
+    public static void WriteJson(string path, ExtractionReport report) =>
+        StagedFile.Replace(path, output => WriteJson(output, report));
+
+    internal static void WriteJson(Stream output, ExtractionReport report) =>
+        JsonSerializer.Serialize(output, BuildManifest(report), Options);
+
+    private static Manifest BuildManifest(ExtractionReport report)
     {
-        var model = new Manifest
+        var runCounts = report.RunCounts;
+        return new Manifest
         {
             Tool = "TelegramMediaRecovery",
             GeneratedAt = DateTimeOffset.Now,
             TdataOutput = report.OutputDirectory,
             DurationSeconds = Math.Round(report.Duration.TotalSeconds, 3),
+            SourceWarnings = report.SourceWarnings,
             Summary = new ManifestSummary
             {
-                Databases = report.Databases.Count,
-                BinlogEntries = report.Counters.EntriesSeen,
+                Databases = runCounts.Databases,
+                BinlogEntries = runCounts.BinlogEntries,
+                SelectedItems = runCounts.SelectedItems,
                 FilesWritten = report.Counters.FilesWritten,
                 BytesWritten = report.Counters.BytesWritten,
                 DuplicatesSkipped = report.Counters.Duplicates,
@@ -42,7 +50,8 @@ public static class JsonManifestWriter
                     static p => p.Key.ToString(),
                     static p => p.Value),
             },
-            Databases = [.. report.Databases.Select(static d => new ManifestDatabase
+            // Project rows as the serializer consumes them. Large runs already retain the original report.
+            Databases = report.Databases.Select(static d => new ManifestDatabase
             {
                 Account = d.Account,
                 Database = d.Database,
@@ -53,8 +62,8 @@ public static class JsonManifestWriter
                 OlderVersionEntries = d.OlderVersionEntries,
                 OrphanFilesRecovered = d.OrphanFilesRecovered,
                 Warnings = d.Warnings,
-            })],
-            Files = [.. report.Items.Select(static i => new ManifestFile
+            }),
+            Files = report.Items.Select(static i => new ManifestFile
             {
                 Account = i.Account,
                 Database = i.Database,
@@ -64,7 +73,7 @@ public static class JsonManifestWriter
                 Version = i.Version,
                 StoredSize = i.StoredSize,
                 Size = i.Size,
-                Coverage = Math.Round(i.Coverage, 4),
+                Coverage = i.Coverage,
                 Kind = i.Format.Kind.ToString(),
                 Extension = i.Format.Extension,
                 MimeType = i.Format.MimeType,
@@ -72,87 +81,42 @@ public static class JsonManifestWriter
                 Sha256 = i.Sha256,
                 Fragments = i.FragmentCount,
                 Partial = i.IsPartial,
-                Date = i.Date.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
+                OriginalLengthUnknown = i.OriginalLengthUnknown,
+                MinimumExpectedSize = i.MinimumExpectedSize,
+                TailLayoutUncertain = i.TailLayoutUncertain,
+                InspectionLimited = i.CoverageEvidence?.InspectionLimited,
+                CachedRanges = i.CoverageEvidence?.CachedRanges,
+                MissingRanges = i.CoverageEvidence?.MissingRanges,
+                UnverifiedRanges = i.CoverageEvidence?.UnverifiedRanges,
+                Date = i.CacheDate?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
                 Output = i.RelativePath,
-            })],
+            }),
+            Skipped = report.Skipped.Select(static i => new ManifestSkip
+            {
+                Reason = i.Reason.ToString(),
+                Account = i.Account,
+                Database = i.Database,
+                Key = i.Key.ToString(),
+                Place = i.Place,
+                Size = i.HasKnownSize ? i.Size : null,
+                Detail = i.Detail,
+                Coverage = i.CoverageEvidence?.Coverage,
+                OriginalLengthUnknown = i.CoverageEvidence?.OriginalLengthUnknown,
+                MinimumExpectedSize = i.CoverageEvidence?.MinimumExpectedSize,
+                TailLayoutUncertain = i.CoverageEvidence?.TailLayoutUncertain,
+                InspectionLimited = i.CoverageEvidence?.InspectionLimited,
+                CachedRanges = i.CoverageEvidence?.CachedRanges,
+                MissingRanges = i.CoverageEvidence?.MissingRanges,
+                UnverifiedRanges = i.CoverageEvidence?.UnverifiedRanges,
+            }),
         };
-
-        File.WriteAllText(path, JsonSerializer.Serialize(model, Options), new UTF8Encoding(false));
     }
 
     /// <summary>Reads back the SHA-256 column of a CSV manifest, for resuming.</summary>
-    public static IReadOnlyList<string> ReadHashes(string csvPath)
-    {
-        if (!File.Exists(csvPath))
-        {
-            return [];
-        }
-
-        var hashes = new List<string>();
-        var header = CsvManifestWriter.Header.Split(',');
-        var column = Array.IndexOf(header, "sha256");
-
-        foreach (var line in File.ReadLines(csvPath).Skip(1))
-        {
-            if (column < 0)
-            {
-                break;
-            }
-
-            var fields = SplitCsvLine(line);
-            if (column < fields.Count && fields[column].Length > 0)
-            {
-                hashes.Add(fields[column]);
-            }
-        }
-
-        return hashes;
-    }
+    public static IReadOnlyList<string> ReadHashes(string csvPath) => CsvManifestReader.ReadHashes(csvPath);
 
     /// <summary>Splits one CSV line, honouring double-quoted fields.</summary>
-    public static List<string> SplitCsvLine(string line)
-    {
-        var fields = new List<string>();
-        var current = new StringBuilder();
-        var quoted = false;
-
-        for (var i = 0; i < line.Length; i++)
-        {
-            var c = line[i];
-            if (quoted)
-            {
-                if (c != '"')
-                {
-                    current.Append(c);
-                }
-                else if (i + 1 < line.Length && line[i + 1] == '"')
-                {
-                    current.Append('"');
-                    i++;
-                }
-                else
-                {
-                    quoted = false;
-                }
-            }
-            else if (c == '"')
-            {
-                quoted = true;
-            }
-            else if (c == ',')
-            {
-                fields.Add(current.ToString());
-                current.Clear();
-            }
-            else
-            {
-                current.Append(c);
-            }
-        }
-
-        fields.Add(current.ToString());
-        return fields;
-    }
+    public static List<string> SplitCsvLine(string line) => CsvManifestReader.SplitLine(line);
 
     private sealed class Manifest
     {
@@ -164,18 +128,24 @@ public static class JsonManifestWriter
 
         public double DurationSeconds { get; init; }
 
+        public required IReadOnlyList<string> SourceWarnings { get; init; }
+
         public required ManifestSummary Summary { get; init; }
 
-        public required IReadOnlyList<ManifestDatabase> Databases { get; init; }
+        public required IEnumerable<ManifestDatabase> Databases { get; init; }
 
-        public required IReadOnlyList<ManifestFile> Files { get; init; }
+        public required IEnumerable<ManifestFile> Files { get; init; }
+
+        public required IEnumerable<ManifestSkip> Skipped { get; init; }
     }
 
     private sealed class ManifestSummary
     {
         public int Databases { get; init; }
 
-        public long BinlogEntries { get; init; }
+        public long? BinlogEntries { get; init; }
+
+        public int? SelectedItems { get; init; }
 
         public long FilesWritten { get; init; }
 
@@ -244,8 +214,39 @@ public static class JsonManifestWriter
 
         public bool Partial { get; init; }
 
-        public required string Date { get; init; }
+        public bool OriginalLengthUnknown { get; init; }
+        public long MinimumExpectedSize { get; init; }
+        public bool TailLayoutUncertain { get; init; }
+        public bool? InspectionLimited { get; init; }
+        public IReadOnlyList<RecoveryByteRange>? CachedRanges { get; init; }
+        public IReadOnlyList<RecoveryByteRange>? MissingRanges { get; init; }
+        public IReadOnlyList<RecoveryByteRange>? UnverifiedRanges { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        public required string? Date { get; init; }
 
         public required string Output { get; init; }
+    }
+
+    private sealed class ManifestSkip
+    {
+        public required string Reason { get; init; }
+        public required string Account { get; init; }
+        public required string Database { get; init; }
+        public required string Key { get; init; }
+        public required string Place { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        public long? Size { get; init; }
+
+        public string? Detail { get; init; }
+        public double? Coverage { get; init; }
+        public bool? OriginalLengthUnknown { get; init; }
+        public long? MinimumExpectedSize { get; init; }
+        public bool? TailLayoutUncertain { get; init; }
+        public bool? InspectionLimited { get; init; }
+        public IReadOnlyList<RecoveryByteRange>? CachedRanges { get; init; }
+        public IReadOnlyList<RecoveryByteRange>? MissingRanges { get; init; }
+        public IReadOnlyList<RecoveryByteRange>? UnverifiedRanges { get; init; }
     }
 }

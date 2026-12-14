@@ -22,6 +22,11 @@ namespace TelegramMediaRecovery.Core.Media;
 /// </remarks>
 public sealed class PartMap
 {
+    private const int MaximumPartCount = StreamingLayout.MaxOnlyInHeader / StreamingLayout.PartSize;
+    internal const int MaximumPaddingBytes = 2;
+    internal const int MaximumFramingBytes = sizeof(uint) + MaximumPartCount * (2 * sizeof(uint)) + MaximumPaddingBytes;
+    private readonly IReadOnlyList<PartExtent>? _combinedExtents;
+
     /// <summary>A cached part's output extent and offset inside its source value, without retaining bytes.</summary>
     public readonly record struct Range(long Offset, int Length, int ValueOffset);
     /// <summary>A part of the reconstructed file.</summary>
@@ -30,18 +35,32 @@ public sealed class PartMap
     /// <param name="Data">The bytes themselves.</param>
     public readonly record struct Part(long Offset, int Length, ReadOnlyMemory<byte> Data);
 
-    private PartMap(List<Part> parts, int consumed)
+    private readonly record struct PartExtent(Part Part, long OriginOffset, int OriginLength) : IStreamExtent<PartExtent>
+    {
+        public long Offset => Part.Offset;
+        public long End => checked(Part.Offset + Part.Length);
+
+        public PartExtent Slice(long start, long end)
+        {
+            var length = checked((int)(end - start));
+            var offset = checked((int)(start - Part.Offset));
+            return this with { Part = new(start, length, Part.Data.Slice(offset, length)) };
+        }
+    }
+
+    private PartMap(List<Part> parts, int consumed, IReadOnlyList<PartExtent>? combinedExtents = null)
     {
         Parts = parts;
         Consumed = consumed;
+        _combinedExtents = combinedExtents;
     }
 
     /// <summary>Builds a map from an explicit part list (used when merging maps).</summary>
     public static PartMap Create(IEnumerable<Part> parts, int consumed) => new([.. parts], consumed);
 
     /// <summary>
-    /// Merges a header and a folded-in slice. Recovery keeps the longest available
-    /// bytes at any shared offset, so a short header cannot discard a fuller body part.
+    /// Merges a header and a folded-in slice using recovery's overlap priorities.
+    /// Earlier parts keep shared bytes. Parts at the same offset prefer the longer one.
     /// </summary>
     public static PartMap Combine(PartMap first, PartMap? second)
     {
@@ -50,21 +69,22 @@ public sealed class PartMap
             return first;
         }
 
-        var merged = first.Parts
-            .Concat(second.Parts)
-            .GroupBy(static p => p.Offset)
-            .Select(static g => g.OrderByDescending(p => p.Length).First())
-            .OrderBy(static p => p.Offset)
-            .ToList();
-
-        return Create(merged, first.Consumed + second.Consumed);
+        var merged = new StreamExtentMap<PartExtent>();
+        foreach (var part in first.Extents) { merged.Add(part); }
+        foreach (var part in second.Extents) { merged.Add(part); }
+        return new(merged.Ranges.Select(static range => range.Part).ToList(),
+            first.Consumed + second.Consumed, merged.Ranges);
     }
+
+    // A clipped part keeps its original priority if the result is merged again.
+    private IEnumerable<PartExtent> Extents =>
+        _combinedExtents ?? Parts.Select(static part => new PartExtent(part, part.Offset, part.Length));
 
     /// <summary>Appends raw bytes at <paramref name="fileOffset"/> and merges them in.</summary>
     public static PartMap CombineWithRaw(PartMap first, ReadOnlySpan<byte> raw, long fileOffset) =>
         Combine(first, FromContiguous(raw, fileOffset));
 
-    /// <summary>The parts, sorted by offset and without overlaps.</summary>
+    /// <summary>The parts in this map. Combined maps contain sorted, non-overlapping ranges.</summary>
     public IReadOnlyList<Part> Parts { get; }
 
     /// <summary>Number of bytes of the source value this map covers.</summary>
@@ -99,7 +119,8 @@ public sealed class PartMap
         return true;
     }
 
-    internal static bool TryReadRanges(ReadOnlySpan<byte> data, long maxSize, out List<Range> ranges, out int consumed)
+    internal static bool TryReadRanges(ReadOnlySpan<byte> data, long maxSize, out List<Range> ranges, out int consumed,
+        bool allowEmpty = false)
     {
         ranges = [];
         consumed = 0;
@@ -110,8 +131,7 @@ public sealed class PartMap
         }
 
         var count = BinaryPrimitives.ReadUInt32LittleEndian(data);
-        var limit = StreamingLayout.MaxOnlyInHeader / StreamingLayout.PartSize;
-        if (count == 0 || count > limit)
+        if ((!allowEmpty && count == 0) || count > MaximumPartCount)
         {
             return false;
         }

@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AppTitle" xml:space="preserve"><value>Telegram Media Recovery</value></data>
+  <data name="Language" xml:space="preserve"><value>Language</value></data>
+  <data name="FollowSystemLanguage" xml:space="preserve"><value>Follow system</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageSimplifiedChinese" xml:space="preserve"><value>简体中文</value></data>
+  <data name="MoreOptions" xml:space="preserve"><value>More options</value></data>
+  <data name="EnterSourcePath" xml:space="preserve"><value>Enter source path…</value></data>
+  <data name="ChangeSource" xml:space="preserve"><value>Change source</value></data>
+  <data name="HideSourceEditor" xml:space="preserve"><value>Hide source setup</value></data>
+  <data name="ChooseFolder" xml:space="preserve"><value>Choose folder…</value></data>
+  <data name="BrowsingPrefix" xml:space="preserve"><value>Browsing </value></data>
+  <data name="FolderToScan" xml:space="preserve"><value>Folder to scan</value></data>
+  <data name="SourceFolderHint" xml:space="preserve"><value>Choose a tdata folder, cache snapshot, or Telegram Desktop folder.</value></data>
+  <data name="Browse" xml:space="preserve"><value>Browse…</value></data>
+  <data name="FindLocalData" xml:space="preserve"><value>Find local data</value></data>
+  <data name="LocalPasscode" xml:space="preserve"><value>Local passcode</value></data>
+  <data name="PasscodeHint" xml:space="preserve"><value>Use the passcode that unlocks Telegram Desktop. Leave it empty if the app has no lock.</value></data>
+  <data name="ChooseSourceFolder" xml:space="preserve"><value>Choose tdata or the Telegram Desktop directory</value></data>
+  <data name="ChooseExportFolder" xml:space="preserve"><value>Choose an export location (a new folder is created for each export)</value></data>
+  <data name="ExportFolder" xml:space="preserve"><value>Export folder</value></data>
+  <data name="ExportFolderFirstUse" xml:space="preserve"><value>Choose on first export</value></data>
+  <data name="ChangeExportFolder" xml:space="preserve"><value>Change export folder</value></data>
+  <data name="ClearExportFolder" xml:space="preserve"><value>Forget export folder</value></data>
+  <data name="ExportToFolder" xml:space="preserve"><value>Export to {0}</value></data>
+  <data name="ExportFolderSaveFailed" xml:space="preserve"><value>The export folder setting could only be kept for this session.</value></data>
+  <data name="PendingSourceHint" xml:space="preserve"><value>The current list and checks stay available until a new scan succeeds.</value></data>
+  <data name="Files" xml:space="preserve"><value>Files</value></data>
+  <data name="Filters" xml:space="preserve"><value>Filters</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="FilterReviewHint" xml:space="preserve"><value>Return to results to apply filters.</value></data>
+  <data name="SearchMedia" xml:space="preserve"><value>Search media</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>Search filenames, formats, usage, or cache keys (Ctrl+F).</value></data>
+  <data name="FileFormat" xml:space="preserve"><value>File format</value></data>
+  <data name="AllFormats" xml:space="preserve"><value>All formats</value></data>
+  <data name="MessageType" xml:space="preserve"><value>Identified message type</value></data>
+  <data name="AllMessageTypes" xml:space="preserve"><value>Any message type</value></data>
+  <data name="VoiceMessages" xml:space="preserve"><value>Voice messages</value></data>
+  <data name="RoundVideos" xml:space="preserve"><value>Round videos</value></data>
+  <data name="TelegramAnimations" xml:space="preserve"><value>Telegram animations</value></data>
+  <data name="MediaCategories" xml:space="preserve"><value>Media categories</value></data>
+  <data name="MediaCategoriesHint" xml:space="preserve"><value>Leave all unchecked to show all types.</value></data>
+  <data name="CacheUsage" xml:space="preserve"><value>Cache usage</value></data>
+  <data name="CacheStatus" xml:space="preserve"><value>Cache status</value></data>
+  <data name="SkipFilesWithGaps" xml:space="preserve"><value>Skip files with gaps</value></data>
+  <data name="VerifiedCacheOnly" xml:space="preserve"><value>Verified cache only</value></data>
+  <data name="GapsOnly" xml:space="preserve"><value>Gaps only</value></data>
+  <data name="UnknownCompletenessOnly" xml:space="preserve"><value>Unknown only</value></data>
+  <data name="ChooseCacheStatusHint" xml:space="preserve"><value>Skip files with missing data, or keep only those that passed the cache check.</value></data>
+  <data name="SkipFilesWithGapsHint" xml:space="preserve"><value>Skips files with gaps, unreadable data, or unfinished cache checks. Streams with a checked, continuous cache span stay available.</value></data>
+  <data name="VerifiedCacheOnlyHint" xml:space="preserve"><value>Shows and exports files that passed the cache check. Files with gaps or unknown completeness are skipped.</value></data>
+  <data name="CacheStatusBrowseOnlyHint" xml:space="preserve"><value>Filters the list. Previously checked files still count toward export.</value></data>
+  <data name="ClearCacheFilter" xml:space="preserve"><value>Clear cache status filter</value></data>
+  <data name="MinimumSize" xml:space="preserve"><value>Minimum known size</value></data>
+  <data name="MaximumSize" xml:space="preserve"><value>Maximum known size</value></data>
+  <data name="MinimumSizeHint" xml:space="preserve"><value>For example, 16KB.</value></data>
+  <data name="MaximumSizeHint" xml:space="preserve"><value>For example, 100MB.</value></data>
+  <data name="CacheDateFrom" xml:space="preserve"><value>Estimated cache date from</value></data>
+  <data name="CacheDateTo" xml:space="preserve"><value>Estimated cache date to</value></data>
+  <data name="ResizeSidebar" xml:space="preserve"><value>Resize sidebar</value></data>
+  <data name="ResizePreview" xml:space="preserve"><value>Resize preview</value></data>
+  <data name="SortMedia" xml:space="preserve"><value>Sort media</value></data>
+  <data name="MediaResults" xml:space="preserve"><value>Media results</value></data>
+  <data name="CheckFileAutomation" xml:space="preserve"><value>Check {0} for export</value></data>
+  <data name="File" xml:space="preserve"><value>File</value></data>
+  <data name="KnownSize" xml:space="preserve"><value>Known size</value></data>
+  <data name="KnownSizeValue" xml:space="preserve"><value>Known size {0}</value></data>
+  <data name="CheckPreviewAutomation" xml:space="preserve"><value>Check the previewed file for export</value></data>
+  <data name="CheckForExport" xml:space="preserve"><value>Check for export</value></data>
+  <data name="CheckedForExport" xml:space="preserve"><value>Checked for export</value></data>
+  <data name="SelectFileToPreview" xml:space="preserve"><value>Select a file to preview it</value></data>
+  <data name="Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="OpenExternally" xml:space="preserve"><value>Open externally</value></data>
+  <data name="PlaybackPosition" xml:space="preserve"><value>Playback position</value></data>
+  <data name="KnownSpanTitle" xml:space="preserve"><value>Cached within the known span</value></data>
+  <data name="KnownSpanCoverage" xml:space="preserve"><value>{0} cached of at least {1}</value></data>
+  <data name="CachedByteCount" xml:space="preserve"><value>{0} cached</value></data>
+  <data name="StreamTailUncertain" xml:space="preserve"><value>The last slice has two possible layouts.</value></data>
+  <data name="KnownSpanAutomation" xml:space="preserve"><value>Share of the known span present in the cache</value></data>
+  <data name="StreamGapsWarning" xml:space="preserve"><value>Cache data is missing. The exported file may be incomplete.</value></data>
+  <data name="StreamCompletenessUnknown" xml:space="preserve"><value>The cached bytes are continuous. The end of the original file is unconfirmed.</value></data>
+  <data name="CheckedFilesWithGaps" xml:space="preserve"><value>Missing cache data · {0:N0} checked</value></data>
+  <data name="OriginalLengthUnknown" xml:space="preserve"><value>Original length unknown</value></data>
+  <data name="FileDetails" xml:space="preserve"><value>File details</value></data>
+  <data name="EstimatedCacheDatePrefix" xml:space="preserve"><value>Cache date (estimated)  </value></data>
+  <data name="SourcePrefix" xml:space="preserve"><value>Source  </value></data>
+  <data name="SavingRestrictionsUnknown" xml:space="preserve"><value>Saving restrictions unknown · Source message unavailable</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ExportChecked" xml:space="preserve"><value>Export checked…</value></data>
+  <data name="ExportCheckedDirect" xml:space="preserve"><value>Export checked</value></data>
+  <data name="OperationProgress" xml:space="preserve"><value>Current operation progress</value></data>
+  <data name="LastExportPrefix" xml:space="preserve"><value>Last export  </value></data>
+  <data name="OpenExportFolder" xml:space="preserve"><value>Open export folder</value></data>
+  <data name="ViewSkippedFiles" xml:space="preserve"><value>View skipped files</value></data>
+  <data name="ScanDetails" xml:space="preserve"><value>Scan details</value></data>
+  <data name="ActivityLog" xml:space="preserve"><value>Activity log</value></data>
+  <data name="Images" xml:space="preserve"><value>Images</value></data>
+  <data name="Videos" xml:space="preserve"><value>Videos</value></data>
+  <data name="AnimatedStickers" xml:space="preserve"><value>Animated stickers</value></data>
+  <data name="Audio" xml:space="preserve"><value>Audio</value></data>
+  <data name="Documents" xml:space="preserve"><value>Documents</value></data>
+  <data name="AllUsage" xml:space="preserve"><value>Include auxiliary files</value></data>
+  <data name="DefaultUsage" xml:space="preserve"><value>Hide auxiliary files</value></data>
+  <data name="MediaFiles" xml:space="preserve"><value>Media files</value></data>
+  <data name="AuxiliaryUsage" xml:space="preserve"><value>Auxiliary files only</value></data>
+  <data name="Avatars" xml:space="preserve"><value>Avatars</value></data>
+  <data name="ThumbnailsCovers" xml:space="preserve"><value>Thumbnails / covers</value></data>
+  <data name="StickersEmoji" xml:space="preserve"><value>Stickers &amp; emoji</value></data>
+  <data name="UnknownUsage" xml:space="preserve"><value>Unknown usage</value></data>
+  <data name="NewestCacheDate" xml:space="preserve"><value>Newest cache date</value></data>
+  <data name="OldestCacheDate" xml:space="preserve"><value>Oldest cache date</value></data>
+  <data name="LargestSize" xml:space="preserve"><value>Largest size</value></data>
+  <data name="SmallestSize" xml:space="preserve"><value>Smallest size</value></data>
+  <data name="FileType" xml:space="preserve"><value>File type</value></data>
+  <data name="AllStates" xml:space="preserve"><value>All states</value></data>
+  <data name="CacheVerified" xml:space="preserve"><value>Cache verified</value></data>
+  <data name="CompletenessUnknown" xml:space="preserve"><value>Completeness unknown</value></data>
+  <data name="GapsDetected" xml:space="preserve"><value>Gaps detected</value></data>
+  <data name="CacheUnavailable" xml:space="preserve"><value>No readable cache data</value></data>
+  <data name="UnknownDate" xml:space="preserve"><value>Unknown date</value></data>
+  <data name="StreamingCache" xml:space="preserve"><value>streaming cache</value></data>
+  <data name="MediaCache" xml:space="preserve"><value>media cache</value></data>
+  <data name="UsageAvatarDetails" xml:space="preserve"><value>The cache key identifies a user, group or channel avatar. It may be a photo or a logo; visual contents are not classified.</value></data>
+  <data name="UsageDocumentThumbnailDetails" xml:space="preserve"><value>The cache key identifies a document or video thumbnail or preview cover.</value></data>
+  <data name="UsageStickerThumbnailDetails" xml:space="preserve"><value>The cache key identifies a sticker set thumbnail.</value></data>
+  <data name="UsageAlbumCoverDetails" xml:space="preserve"><value>The cache key identifies an audio album cover.</value></data>
+  <data name="UsageStickerDetails" xml:space="preserve"><value>The sticker tag or TGS format identifies static stickers, animated stickers or custom emoji.</value></data>
+  <data name="UsagePhotoDetails" xml:space="preserve"><value>The cache key identifies a photo, possibly one of several size variants. Its source message is not linked.</value></data>
+  <data name="UsageDocumentDetails" xml:space="preserve"><value>The cache key identifies a media file rather than a document thumbnail. Logos sent as files can still appear here.</value></data>
+  <data name="UsageStreamDetails" xml:space="preserve"><value>This media is stored in the cache in parts.</value></data>
+  <data name="UsageUnknownDetails" xml:space="preserve"><value>No reliable usage marker was found. Small or square images are retained for manual inspection.</value></data>
+  <data name="ScanMedia" xml:space="preserve"><value>Scan media</value></data>
+  <data name="Rescan" xml:space="preserve"><value>Rescan</value></data>
+  <data name="ReviewBack" xml:space="preserve"><value>Back to results</value></data>
+  <data name="ReviewChecked" xml:space="preserve"><value>Review checked</value></data>
+  <data name="CheckVisibleFiles" xml:space="preserve"><value>Select all visible files</value></data>
+  <data name="UncheckVisibleFiles" xml:space="preserve"><value>Uncheck all visible files</value></data>
+  <data name="CheckedFilesTitle" xml:space="preserve"><value>Checked files ({0:N0})</value></data>
+  <data name="AllCache" xml:space="preserve"><value>All cache</value></data>
+  <data name="ExportSelectionInfo" xml:space="preserve"><value>All files in the export selection</value></data>
+  <data name="VisibleResults" xml:space="preserve"><value>Showing {0:N0} of {1:N0}</value></data>
+  <data name="ScanToStart" xml:space="preserve"><value>Scan a source to get started</value></data>
+  <data name="EmptyChecked" xml:space="preserve"><value>No items are checked. Return to results to choose files.</value></data>
+  <data name="EmptyBeforeScan" xml:space="preserve"><value>Choose a data source to browse its cached media.</value></data>
+  <data name="EmptySourceReady" xml:space="preserve"><value>Scan the selected folder to see its cached media.</value></data>
+  <data name="SelectDetectedSource" xml:space="preserve"><value>Select a detected folder to scan its cached media.</value></data>
+  <data name="EmptyScan" xml:space="preserve"><value>No readable media found. Check the data source and activity log.</value></data>
+  <data name="EmptyFiltered" xml:space="preserve"><value>No media matches. Adjust or reset the filters on the left.</value></data>
+  <data name="NoFilesChecked" xml:space="preserve"><value>No files checked</value></data>
+  <data name="NoExportableChecks" xml:space="preserve"><value>No checked files eligible for export</value></data>
+  <data name="SelectionSummary" xml:space="preserve"><value>{0:N0} checked · Estimated export {1}</value></data>
+  <data name="ExportableSelectionSummary" xml:space="preserve"><value>{0:N0} ready to export · Estimated {1}</value></data>
+  <data name="HiddenByFilters" xml:space="preserve"><value>{0:N0} hidden by filters</value></data>
+  <data name="GappedChecksExcluded" xml:space="preserve"><value>{0:N0} checked items will be skipped by the cache filter.</value></data>
+  <data name="UnverifiedChecksExcluded" xml:space="preserve"><value>Will skip {0:N0} checked files that did not pass cache verification.</value></data>
+  <data name="SizeDateFilters" xml:space="preserve"><value>Size and cache date</value></data>
+  <data name="SizeDateFiltersActive" xml:space="preserve"><value>Size or date applied</value></data>
+  <data name="PauseAnimation" xml:space="preserve"><value>Pause animation</value></data>
+  <data name="PlayAnimation" xml:space="preserve"><value>Play animation</value></data>
+  <data name="FindingLocalData" xml:space="preserve"><value>Looking for local Telegram data…</value></data>
+  <data name="SourceSearchCancelled" xml:space="preserve"><value>Search stopped. You can choose a folder manually.</value></data>
+  <data name="SourceSearchFailed" xml:space="preserve"><value>Could not look for local data. Choose a folder manually.</value></data>
+  <data name="NoSourcesFound" xml:space="preserve"><value>No data directories found. Choose tdata or its parent directory.</value></data>
+  <data name="SourcesFound" xml:space="preserve"><value>Found {0} data sources. Select one to scan.</value></data>
+  <data name="OpeningSource" xml:space="preserve"><value>Opening data source...</value></data>
+  <data name="ScanComplete" xml:space="preserve"><value>Scan complete · {0:N0} browsable files.</value></data>
+  <data name="ScanCancelled" xml:space="preserve"><value>Scan cancelled.</value></data>
+  <data name="ScanCancelledKeep" xml:space="preserve"><value>Scan cancelled. The current list is still available.</value></data>
+  <data name="ScanFailed" xml:space="preserve"><value>Scan failed.</value></data>
+  <data name="ScanFailedKeep" xml:space="preserve"><value>Scan failed. The current list is still available.</value></data>
+  <data name="ExportStarting" xml:space="preserve"><value>Exporting {0:N0} items...</value></data>
+  <data name="ExportSaved" xml:space="preserve"><value>Saved {0:N0} of {1:N0} files</value></data>
+  <data name="ExportReportsIncomplete" xml:space="preserve"><value>Some reports could not be saved</value></data>
+  <data name="ExportMediaWritesIncomplete" xml:space="preserve"><value>Some media could not be written</value></data>
+  <data name="ExportReportFileFailed" xml:space="preserve"><value>Could not save {0}. {1}</value></data>
+  <data name="ExportSkipped" xml:space="preserve"><value>{0:N0} skipped</value></data>
+  <data name="CancelledTag" xml:space="preserve"><value>cancelled</value></data>
+  <data name="ExportCancelled" xml:space="preserve"><value>Export cancelled.</value></data>
+  <data name="ExportFinished" xml:space="preserve"><value>Export finished.</value></data>
+  <data name="ExportFailed" xml:space="preserve"><value>Export failed. See the activity log.</value></data>
+  <data name="ExportMissingFragments" xml:space="preserve"><value>Some parts of this file were missing from the cache at export time.</value></data>
+  <data name="StreamInspectionIncomplete" xml:space="preserve"><value>Some of the cached file structure could not be checked.</value></data>
+  <data name="ExportFolderUnavailable" xml:space="preserve"><value>Could not write to the export folder. Change it in More options and try again.</value></data>
+  <data name="UpdatingExportFolder" xml:space="preserve"><value>Updating the export folder…</value></data>
+  <data name="Stopping" xml:space="preserve"><value>Stopping…</value></data>
+  <data name="ExportProgress" xml:space="preserve"><value>Exporting {0:N0} / {1:N0} items...</value></data>
+  <data name="ScanProgress" xml:space="preserve"><value>Scanning {0} · {1:N0}/{2:N0} · {3:N0} media found</value></data>
+  <data name="WrongPasscode" xml:space="preserve"><value>The local passcode was rejected. Check the passcode and scan again.</value></data>
+  <data name="SourceMissing" xml:space="preserve"><value>The source folder could not be found. Choose a folder and scan again.</value></data>
+  <data name="SourceAccessDenied" xml:space="preserve"><value>Access to the source was denied. Choose a readable cache folder.</value></data>
+  <data name="SourcePathInvalid" xml:space="preserve"><value>The source path is invalid. Choose a folder and scan again.</value></data>
+  <data name="SourceReadError" xml:space="preserve"><value>The source could not be read. Check the folder and open the activity log for details.</value></data>
+  <data name="SourceChangesPending" xml:space="preserve"><value>Source changes take effect after a successful scan.</value></data>
+  <data name="CurrentListReady" xml:space="preserve"><value>The current list is ready to browse.</value></data>
+  <data name="SourceReady" xml:space="preserve"><value>Ready to scan the selected source.</value></data>
+  <data name="ScanDetailsSummary" xml:space="preserve"><value>Browsable files  {0:N0}
+Avatars  {1:N0} · Thumbnails and covers  {2:N0}
+Unreadable values  {3:N0} · Unrecognized formats  {4:N0}
+Databases scanned  {5:N0} · Index warnings  {6:N0}</value></data>
+  <data name="InvalidSize" xml:space="preserve"><value>Invalid size. Use a value such as 4KB or 20MB.</value></data>
+  <data name="InvalidSizeRange" xml:space="preserve"><value>Minimum size cannot exceed maximum size.</value></data>
+  <data name="InvalidRecoveryCoverage" xml:space="preserve"><value>Minimum coverage must be between 0 and 1.</value></data>
+  <data name="InvalidDateRange" xml:space="preserve"><value>The start date cannot be after the end date.</value></data>
+  <data name="LoadingPreview" xml:space="preserve"><value>Loading preview...</value></data>
+  <data name="VideoWithoutCover" xml:space="preserve"><value>No cached cover. Select Play to preview.</value></data>
+  <data name="NoEmbeddedPreview" xml:space="preserve"><value>This format can be exported; an embedded preview is not available.</value></data>
+  <data name="PreviewUnavailable" xml:space="preserve"><value>Preview unavailable: {0}</value></data>
+  <data name="PreviewFileUnavailable" xml:space="preserve"><value>The temporary preview file is missing or incomplete. Try opening the preview again.</value></data>
+  <data name="PreviewImageDecodeFailed" xml:space="preserve"><value>This image could not be decoded.</value></data>
+  <data name="PreviewImageTooLarge" xml:space="preserve"><value>This image is too large to preview. Export it to inspect it.</value></data>
+  <data name="PreviewImageIncomplete" xml:space="preserve"><value>Image could not be fully decoded.</value></data>
+  <data name="PreviewImageResizeFailed" xml:space="preserve"><value>Image resizing failed.</value></data>
+  <data name="PreviewStickerTooLarge" xml:space="preserve"><value>Animation data exceeds the preview limit.</value></data>
+  <data name="PreviewStickerInvalid" xml:space="preserve"><value>The Lottie animation could not be read.</value></data>
+  <data name="CacheEntryUnavailable" xml:space="preserve"><value>The cache entry is missing or changed. Scan the data source again.</value></data>
+  <data name="CachedFragmentsUnavailable" xml:space="preserve"><value>The cached fragments are no longer readable. Scan the data source again.</value></data>
+  <data name="OpeningVideoFrame" xml:space="preserve"><value>Loading a video frame…</value></data>
+  <data name="CachedVideoThumbnail" xml:space="preserve"><value>Cached Telegram thumbnail</value></data>
+  <data name="OpeningVideoPlayback" xml:space="preserve"><value>Preparing video playback…</value></data>
+  <data name="WindowsPreviewUnavailable" xml:space="preserve"><value>The Windows player could not open this cached file. Try an external player or export it.</value></data>
+  <data name="VideoFrameUnavailable" xml:space="preserve"><value>The Windows player found no video frame to display. Try an external player or export the file.</value></data>
+  <data name="OpenFailed" xml:space="preserve"><value>Could not open: {0}</value></data>
+  <data name="NoCacheDatabases" xml:space="preserve"><value>No cache databases were found. Choose a tdata folder or snapshot that contains cached media.</value></data>
+  <data name="UnreadableIndexes" xml:space="preserve"><value>No cache indexes could be read. Choose a source with a readable cache binlog.</value></data>
+  <data name="NoUsableCacheProfiles" xml:space="preserve"><value>The local keys for the detected cache profiles could not be read.</value></data>
+  <data name="CacheProfileLocked" xml:space="preserve"><value>Cache profile {0} was skipped because its local passcode was rejected.</value></data>
+  <data name="CacheProfileKeyUnavailable" xml:space="preserve"><value>Cache profile {0} was skipped because its local key file is missing or unreadable.</value></data>
+  <data name="SingleKeyMultipleProfiles" xml:space="preserve"><value>A single local key can only be used for accounts in one cache profile. Select accounts from one profile or use passcode-based extraction.</value></data>
+  <data name="ChooseCacheKeyProfile" xml:space="preserve"><value>Multiple named cache profiles have key files. Choose which profile to load.</value></data>
+  <data name="ChooseLegacyMapDirectory" xml:space="preserve"><value>Multiple legacy map directories could match this backup. Choose a data folder with an identifiable profile key or a single legacy map directory.</value></data>
+  <data name="OutputOverlapsSource" xml:space="preserve"><value>Choose an output folder outside the source tdata directory.</value></data>
+  <data name="OutputSourceUnverified" xml:space="preserve"><value>Could not verify that the output folder is separate from the source tdata. Choose a folder whose path can be verified.</value></data>
+  <data name="SourceLayoutUnverified" xml:space="preserve"><value>Could not verify the source tdata directory layout. Check access to the source before exporting.</value></data>
+  <data name="CliHelp" xml:space="preserve"><value>tmr - recover cached media from a Telegram Desktop / 64Gram tdata folder
+
+Usage:
+  tmr --tdata &lt;path&gt; [options]
+
+Options:
+  --lang &lt;en|zh-CN&gt;     display language (default: en)
+  --tdata &lt;path&gt;        tdata folder (tries ./tdata first, then near the executable)
+  --passcode &lt;text&gt;     local passcode (default: empty)
+  --out &lt;dir&gt;           output folder (default: ./recovered)
+  --account &lt;name&gt;      only this account; repeatable (e.g. user_data, user_data#2)
+  --db &lt;name&gt;           cache | media_cache; repeatable
+  --kind &lt;list&gt;         image,animation,video,audio,document (comma separated)
+  --min-size &lt;size&gt;     skip smaller values, e.g. 4KB, 512K, 1MB
+  --max-size &lt;size&gt;     skip larger values
+  --min-coverage &lt;0..1&gt; minimum coverage of the known stream span (default 0.05)
+  --require-header      only write streamed files whose header slice survived
+  --keep-unknown        also write unrecognised content as .bin
+  --no-orphans          skip the unreferenced-file scan
+  --no-hash             do not compute SHA-256 (faster, no de-duplication)
+  --no-partial-suffix   omit .partial for outputs with known gaps
+  --dated-names         prefix file names with the estimated date when known
+  --live-version-only   ignore older cache version folders
+  --limit &lt;n&gt;           stop after n files per database
+  --threads &lt;n&gt;         worker threads (default: CPU count, capped at 4)
+  --json                also write manifest.json
+  --html                also write index.html
+  --list                print an inventory and exit
+  -h, --help            this text
+
+Use --option=value when a literal value matches an option name.
+The tdata folder is read-only. It stays free of recovery output.</value></data>
+  <data name="CliError" xml:space="preserve"><value>error: {0}</value></data>
+  <data name="CliWarning" xml:space="preserve"><value>warning: {0}</value></data>
+  <data name="CliHelpHint" xml:space="preserve"><value>Run 'tmr --help' for usage.</value></data>
+  <data name="CliWrongPasscode" xml:space="preserve"><value>Wrong passcode. Check the local passcode.</value></data>
+  <data name="CliCancelling" xml:space="preserve"><value>cancelling ...</value></data>
+  <data name="CliCancelled" xml:space="preserve"><value>cancelled.</value></data>
+  <data name="CliTdata" xml:space="preserve"><value>tdata: {0}</value></data>
+  <data name="CliLocalKey" xml:space="preserve"><value>local key: {0} bytes</value></data>
+  <data name="CliPasscodePrompt" xml:space="preserve"><value>No passcode given; press Enter if the local passcode is empty.</value></data>
+  <data name="CliInvalidTdata" xml:space="preserve"><value>--tdata is not a directory: {0}</value></data>
+  <data name="CliUnsupportedLanguage" xml:space="preserve"><value>unknown language '{0}'; use en or zh-CN</value></data>
+  <data name="CliUnknownOption" xml:space="preserve"><value>unknown option {0}</value></data>
+  <data name="CliUnknownKind" xml:space="preserve"><value>unknown media kind '{0}'</value></data>
+  <data name="CliUnknownDatabase" xml:space="preserve"><value>Unknown cache database '{0}'. Use cache or media_cache.</value></data>
+  <data name="CliMissingValue" xml:space="preserve"><value>{0} needs a value</value></data>
+  <data name="CliInvalidSize" xml:space="preserve"><value>cannot parse size '{0}'</value></data>
+  <data name="CliInvalidCoverage" xml:space="preserve"><value>--min-coverage requires a number from 0 to 1, received '{0}'</value></data>
+  <data name="CliInvalidCount" xml:space="preserve"><value>{0} requires a non-negative integer, received '{1}'</value></data>
+  <data name="CliInventoryDatabase" xml:space="preserve"><value>{0}: {1} version folder(s)</value></data>
+  <data name="CliInventoryVersion" xml:space="preserve"><value>  version {0}: {1} live entries, {2} records, trackTime={3}</value></data>
+  <data name="CliInventoryNoIndex" xml:space="preserve"><value>  version {0}: no binlog, cached files may still be recoverable</value></data>
+  <data name="CliInventoryWarning" xml:space="preserve"><value>  version {0}: {1}</value></data>
+  <data name="CacheIndexStopped" xml:space="preserve"><value>Version {0} {1} index stopped at {2}/{3} bytes with {4} rejected records.</value></data>
+  <data name="CacheIndexFallback" xml:space="preserve"><value>Version {0} has {2} recovery candidates in its alternate truncated index ({1}).</value></data>
+  <data name="CacheIndexReadError" xml:space="preserve"><value>Could not read version {0} {1} ({2}).</value></data>
+  <data name="CacheIndexMissing" xml:space="preserve"><value>no binlog in the selected version folders</value></data>
+  <data name="CacheGenerationEnumerationFailed" xml:space="preserve"><value>Could not enumerate {0}: {1}</value></data>
+  <data name="CacheGenerationPrecedenceEstimated" xml:space="preserve"><value>Precedence for unmarked cache generations is estimated from filesystem timestamps and generation numbers.</value></data>
+  <data name="CliProgress" xml:space="preserve"><value>  [{0,3}%] {1}  entries {2}  files {3}  {4}   </value></data>
+  <data name="CliVerboseSaved" xml:space="preserve"><value>Saved {0} ({1})</value></data>
+  <data name="CliVerboseSkipped" xml:space="preserve"><value>Skipped {0}/{1} [{2}] ({3})</value></data>
+  <data name="CliSummary" xml:space="preserve"><value>Summary</value></data>
+  <data name="CliSummarySource" xml:space="preserve"><value>  tdata              : {0}</value></data>
+  <data name="CliSummaryDatabases" xml:space="preserve"><value>  databases          : {0}</value></data>
+  <data name="CliSummaryEntries" xml:space="preserve"><value>  binlog entries     : {0}</value></data>
+  <data name="CliSummaryFiles" xml:space="preserve"><value>  files written      : {0}</value></data>
+  <data name="CliSummaryBytes" xml:space="preserve"><value>  bytes written      : {0}</value></data>
+  <data name="CliSummaryDuplicates" xml:space="preserve"><value>  duplicates skipped : {0}</value></data>
+  <data name="CliSummaryOrphans" xml:space="preserve"><value>  orphan candidates  : {0}</value></data>
+  <data name="CliSummarySkipped" xml:space="preserve"><value>  skipped            : {0} (detailed in skipped.csv)</value></data>
+  <data name="CliSummaryDuration" xml:space="preserve"><value>  duration           : {0:0.0}s</value></data>
+  <data name="CliSummaryCategories" xml:space="preserve"><value>  by category:</value></data>
+  <data name="CliSummaryCategory" xml:space="preserve"><value>      {0,-12} {1,7} files  {2,12}</value></data>
+  <data name="CliSummarySkipReasons" xml:space="preserve"><value>  skipped reasons:</value></data>
+  <data name="CliSummarySkipReason" xml:space="preserve"><value>      {0,-32} {1,8}</value></data>
+  <data name="CliSummaryWarnings" xml:space="preserve"><value>  warnings:</value></data>
+  <data name="CliSummaryOutput" xml:space="preserve"><value>  output folder      : {0}</value></data>
+  <data name="CategoryUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="CategoryImage" xml:space="preserve"><value>Image</value></data>
+  <data name="CategoryAnimation" xml:space="preserve"><value>Animation</value></data>
+  <data name="CategoryVideo" xml:space="preserve"><value>Video</value></data>
+  <data name="CategoryAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="CategoryDocument" xml:space="preserve"><value>Document</value></data>
+  <data name="CliSkipPlaceFileMissing" xml:space="preserve"><value>PlaceFileMissing</value></data>
+  <data name="CliSkipWrongLocalKey" xml:space="preserve"><value>WrongLocalKey</value></data>
+  <data name="CliSkipPlaceFileUnreadable" xml:space="preserve"><value>PlaceFileUnreadable</value></data>
+  <data name="CliSkipChecksumMismatch" xml:space="preserve"><value>ChecksumMismatch</value></data>
+  <data name="CliSkipNotRecognisedMedia" xml:space="preserve"><value>NotRecognisedMedia</value></data>
+  <data name="CliSkipDuplicate" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="CliSkipTooSmall" xml:space="preserve"><value>TooSmall</value></data>
+  <data name="CliSkipTooLarge" xml:space="preserve"><value>TooLarge</value></data>
+  <data name="CliSkipMostlyMissing" xml:space="preserve"><value>MostlyMissing</value></data>
+  <data name="CliSkipMissingFragments" xml:space="preserve"><value>MissingFragments</value></data>
+  <data name="CliSkipInspectionIncomplete" xml:space="preserve"><value>Coverage could not be verified</value></data>
+  <data name="CliSkipOutputWriteFailed" xml:space="preserve"><value>Could not write recovered media</value></data>
+  <data name="CliSkipFilteredKind" xml:space="preserve"><value>FilteredKind</value></data>
+  <data name="CliSkipFilteredSource" xml:space="preserve"><value>FilteredSource</value></data>
+  <data name="CliSkipLimitReached" xml:space="preserve"><value>LimitReached</value></data>
+  <data name="CliSkipAlreadyExtracted" xml:space="preserve"><value>AlreadyExtracted</value></data>
+  <data name="CliSkipUnknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="NoReadableKey" xml:space="preserve"><value>No readable key file was found. Choose a Telegram Desktop or 64Gram data folder containing key_datas, a named profile key file, or a &lt;hash&gt;/maps file.</value></data>
+  <data name="ReportTitle" xml:space="preserve"><value>Telegram media recovery report</value></data>
+  <data name="ReportSummary" xml:space="preserve"><value>Generated {0} · {1:0.0} s</value></data>
+  <data name="ReportFilesSaved" xml:space="preserve"><value>Files saved</value></data>
+  <data name="ReportValuesSkipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="ReportFilesWithGaps" xml:space="preserve"><value>Files with gaps</value></data>
+  <data name="ReportOutputSize" xml:space="preserve"><value>Output size</value></data>
+  <data name="ReportManifestLink" xml:space="preserve"><value>File manifest (CSV)</value></data>
+  <data name="ReportDatabases" xml:space="preserve"><value>Databases</value></data>
+  <data name="ReportAccount" xml:space="preserve"><value>account</value></data>
+  <data name="ReportDatabase" xml:space="preserve"><value>database</value></data>
+  <data name="ReportVersion" xml:space="preserve"><value>version</value></data>
+  <data name="ReportRecords" xml:space="preserve"><value>records</value></data>
+  <data name="ReportLiveEntries" xml:space="preserve"><value>live entries</value></data>
+  <data name="ReportOlderVersions" xml:space="preserve"><value>from older versions</value></data>
+  <data name="ReportOrphans" xml:space="preserve"><value>orphans recovered</value></data>
+  <data name="ReportWarnings" xml:space="preserve"><value>Warnings</value></data>
+  <data name="ReportStreamCoverage" xml:space="preserve"><value>{0} of the known span cached. Original length unknown.</value></data>
+  <data name="ReportOrphanCoverage" xml:space="preserve"><value>At least {0} of the known span cached. Original length unknown.</value></data>
+  <data name="OrphanCoverageUnverified" xml:space="preserve"><value>Storage padding leaves only {0} of at least {1} bytes verifiable.</value></data>
+  <data name="ReportShown" xml:space="preserve"><value>Showing the first {0:N0} of {1:N0} files in this group.</value></data>
+  <data name="ReportNotWritten" xml:space="preserve"><value>not written</value></data>
+  <data name="SelectDate" xml:space="preserve"><value>Select a date</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="SourceErrorAction" xml:space="preserve"><value>Scan error</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="OpenItemPreview" xml:space="preserve"><value>Preview {0}</value></data>
+</root>

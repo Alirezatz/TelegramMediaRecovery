@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 48 48" role="img" aria-labelledby="title description">
+  <title id="title">Telegram Media Recovery</title>
+  <desc id="description">A detached triangular fragment fits into a media play symbol at the lower left.</desc>
+  <!-- 48-unit grid. The play symbol has 30-degree sides. A 1.625-unit gap separates the fragment. -->
+  <path fill="#0273B3"
+        d="M7.889 31.324 A1.625 1.625 0 0 1 5.75 29.783
+           L5.75 14.695 A6.5 6.5 0 0 1 8.497 9.387
+           L14.17 5.376 A7.5 7.5 0 0 1 22.25 5.005
+           L39.625 15.036 A6.25 6.25 0 0 1 42.75 20.449
+           L42.75 27.551 A6.25 6.25 0 0 1 39.625 32.964
+           L22.25 42.995 A7.5 7.5 0 0 1 17.237 43.893
+           A1.5 1.5 0 0 1 16.066 41.94
+           L18.899 33.441 A0.5 0.5 0 0 1 19.124 33.166
+           L32.75 25.299 A1.5 1.5 0 0 0 32.75 22.701
+           L19.25 14.907 A1.5 1.5 0 0 0 17 16.206
+           L17 27.927 A0.5 0.5 0 0 1 16.658 28.401 Z" />
+  <path fill="#26C9FB"
+        d="M6.681 36.859 A2.125 2.125 0 0 1 7.369 33.21
+           L17.077 29.974 A0.75 0.75 0 0 1 18.026 30.923
+           L14.358 41.925 A0.75 0.75 0 0 1 13.167 42.264 Z" />
+</svg>

@@ -22,7 +22,7 @@ public sealed class StorageEncryptionKey
     public const int SaltSize = 64;
 
     /// <summary>AES block size; also the CTR counter granularity.</summary>
-    public const int BlockSize = 16;
+    public const int BlockSize = AesCtrCipher.BlockSize;
 
     private readonly LocalKey _key;
 
@@ -33,7 +33,9 @@ public sealed class StorageEncryptionKey
     {
         ValidateSalt(salt);
         var half = _key.Length / 2;
-        return SHA256.HashData(Concat(_key.Span.Slice(0, half), salt[..(SaltSize / 2)]));
+        var key = new byte[SHA256.HashSizeInBytes];
+        HashPair(_key.Span[..half], salt[..(SaltSize / 2)], key);
+        return key;
     }
 
     /// <summary>
@@ -44,11 +46,15 @@ public sealed class StorageEncryptionKey
     {
         ValidateSalt(salt);
         var half = _key.Length / 2;
-        var digest = SHA256.HashData(Concat(_key.Span.Slice(half), salt[(SaltSize / 2)..]));
-
-        var counter = new byte[BlockSize];
-        digest.AsSpan(0, BlockSize).CopyTo(counter);
-        return AddBlockIndex(counter, blockIndex);
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        try
+        {
+            HashPair(_key.Span[half..], salt[(SaltSize / 2)..], digest);
+            var counter = new byte[BlockSize];
+            AesCtrCipher.WriteCounter(digest[..BlockSize], blockIndex, counter);
+            return counter;
+        }
+        finally { CryptographicOperations.ZeroMemory(digest); }
     }
 
     /// <summary>
@@ -66,11 +72,16 @@ public sealed class StorageEncryptionKey
         }
     }
 
-    private static byte[] Concat(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
+    private static void HashPair(ReadOnlySpan<byte> keyHalf, ReadOnlySpan<byte> saltHalf, Span<byte> digest)
     {
-        var result = new byte[left.Length + right.Length];
-        left.CopyTo(result);
-        right.CopyTo(result.AsSpan(left.Length));
-        return result;
+        Span<byte> buffer = stackalloc byte[(LocalKey.LegacyKeySize + SaltSize) / 2];
+        var input = buffer[..(keyHalf.Length + saltHalf.Length)];
+        try
+        {
+            keyHalf.CopyTo(input);
+            saltHalf.CopyTo(input[keyHalf.Length..]);
+            SHA256.HashData(input, digest);
+        }
+        finally { CryptographicOperations.ZeroMemory(input); }
     }
 }

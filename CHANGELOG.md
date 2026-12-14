@@ -6,10 +6,60 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Switch between English and Simplified Chinese in the desktop app, CLI, and HTML reports.
+- Review checked files in one view, including files hidden by the current filters.
+- Check files from the preview, control animated sticker playback, and open the skipped report from the export summary.
+- Open previews directly from row thumbnails and record unknown stream lengths in CSV and JSON.
+
+### Changed
+
+- Use a consistent desktop palette, typography, and keyboard focus treatment. Narrow windows switch between files, filters, and preview.
+- Keep the list visible after narrow-window exports by moving scan diagnostics and the activity log to a popup.
+- Use typed filters and sorting in a media list module that also owns checked-file totals.
+- Reuse the current media order when search and filter criteria change.
+- Give the initial desktop workspace source actions, show live counts in narrow filters, and keep playback controls above the scrolling preview.
+- Lead HTML reports with export outcomes and show named media links, with report links when CSV is available.
+- Suspend sticker playback while minimized and cancel thumbnail requests when the files pane is hidden.
+- Stream JSON and HTML reports to disk and limit gallery buffering to the previews shown.
+
 ### Fixed
 
 - Recover orphan place files from cache buckets without exporting indexed values a second time.
 - Apply the CLI per-database file limit to complete streamed files and orphan recovery.
+- Honor `--max-size` for orphan files using the full cache payload size.
+- Record the read failure for each plain cache entry in the CLI's `skipped.csv`.
+- Retry cleanup of released preview files held open by an external player.
+- Count written files, bytes and duplicate skips accurately during parallel CLI extraction.
+- Keep the current desktop catalog and checks while editing the source or after a failed or cancelled scan.
+- Keep CLI output outside the source and preserve earlier files and reports when reusing a destination.
+- Register content digests only after publishing files, skip oversized orphans in full, and export recognized documents such as PDF.
+- Preserve the desktop catalog when all indexes are unreadable and retain the source input after rediscovery.
+- Keep dragged pane widths on window resize, accept fractional size filters, and keep new operations disabled throughout window closing.
+- Show the date filter placeholder in the selected language and reveal the Files pane after scanning a new source.
+- Show the original-length warning in HTML reports even for contiguous streams.
+- Keep the file list usable in short windows while editing the source or after a scan fails.
+- Preserve unknown cache dates in exports and exclude them from desktop date ranges.
+- Restore a visible preview by cache identity after rescanning the same source.
+- Keep near-full coverage below 100% in display labels and preserve its numeric value in manifests.
+- Recover matching copies across companion indexes and generation changes, and report the actual failing place.
+- Reject malformed bundled stores and all-zero cache keys while preserving the readable index prefix.
+- Resolve folded 64Gram tails using the native part layout and verify every public stream reader callback.
+- Respect truncated RIFF, ISO file type boxes and later ADTS frames in strict exports.
+- Preserve confirmed AAC after frame eviction and complete the first playback or open request after an audio reclassification.
+- Refresh unavailable documents on retry and let users reopen a selected preview after cancellation.
+- Recognize both partial filename conventions when resuming old manifests and include GIF files in the CLI `gif` alias.
+- Prevent incomplete CSV records and invalid CSV or JSON coverage evidence from suppressing a new recovery.
+- Reject empty stream plans and publish the destination only after verifying the winning fragments.
+- Preserve WebM and Matroska length evidence at the inspection limit and flag truncated document identifiers.
+- Honor cancellation during export folder selection and update missing video data on preview retry even with a cached cover.
+- Apply fractional size thresholds to whole bytes and report saved and skipped items with `TMR_VERBOSE=1`.
+- Keep existing reports intact when a standalone CSV, JSON or HTML write fails.
+- Preserve ISO length evidence and verified WebM types after slice eviction. Ignore fully covered slices when comparing preview content.
+- Report progress during plain cache extraction and record the failing header place and reason with `--require-header`.
+- Reject stale scan results and mixed selections, and ignore delayed row events from a previous desktop catalog.
+- Apply keyboard actions to the focused row and recreate missing or truncated media previews when reopened.
 
 ## [1.1.0] - 2026-11-15
 

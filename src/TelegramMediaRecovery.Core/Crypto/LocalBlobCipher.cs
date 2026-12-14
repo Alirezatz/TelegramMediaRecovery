@@ -1,5 +1,5 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace TelegramMediaRecovery.Core.Crypto;
 
@@ -27,10 +27,10 @@ namespace TelegramMediaRecovery.Core.Crypto;
 public static class LocalBlobCipher
 {
     /// <summary>Length of the SHA1-based message key prefix.</summary>
-    public const int MsgKeySize = 16;
+    public const int MsgKeySize = MtpAesKey.MessageKeySize;
 
     /// <summary>
-    /// Raised when the SHA1 message-key check fails, i.e. the passcode is wrong.
+    /// Raised when the wrapping key cannot verify the encrypted blob.
     /// </summary>
     public sealed class WrongPasscodeException : Exception
     {
@@ -44,7 +44,7 @@ public static class LocalBlobCipher
     /// <exception cref="WrongPasscodeException">The passcode does not match.</exception>
     public static byte[] Decrypt(ReadOnlySpan<byte> blob, ReadOnlySpan<byte> localKeyBytes)
     {
-        if (blob.Length <= MsgKeySize || (blob.Length % 16) != 0)
+        if (blob.Length <= MsgKeySize || (blob.Length - MsgKeySize) % AesIge.BlockSize != 0)
         {
             throw new ArgumentException(
                 $"An encrypted blob must be 16 + n*16 bytes, got {blob.Length}.",
@@ -52,27 +52,31 @@ public static class LocalBlobCipher
         }
 
         var msgKey = blob[..MsgKeySize];
-        var ciphertext = blob[MsgKeySize..];
-
-        var (aesKey, aesIv) = MtpAesKey.Derive(msgKey, localKeyBytes);
-        var plain = AesIge.Decrypt(ciphertext, aesKey, aesIv);
-
-        var digest = SHA1.HashData(plain);
-        if (!digest.AsSpan(0, MsgKeySize).SequenceEqual(msgKey))
+        var plain = Transform(blob[MsgKeySize..], msgKey, localKeyBytes, decrypt: true);
+        Span<byte> digest = stackalloc byte[SHA1.HashSizeInBytes];
+        try
         {
-            throw new WrongPasscodeException(
-                "SHA1 message-key mismatch: wrong passcode, or the blob is corrupt.");
-        }
+            SHA1.HashData(plain, digest);
+            if (!CryptographicOperations.FixedTimeEquals(digest[..MsgKeySize], msgKey))
+            {
+                throw new WrongPasscodeException(
+                    "SHA1 message-key mismatch: wrong passcode, or the blob is corrupt.");
+            }
 
-        var declared = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(plain);
-        var padding = plain.Length - declared;
-        if (declared < 4 || declared > plain.Length || padding >= 16)
+            var declared = BinaryPrimitives.ReadUInt32LittleEndian(plain);
+            var padding = plain.Length - declared;
+            if (declared < sizeof(uint) || declared > plain.Length || padding >= AesIge.BlockSize)
+            {
+                throw new CryptographicException(
+                    $"Decrypted blob has an implausible length field ({declared} of {plain.Length} bytes).");
+            }
+            return plain[sizeof(uint)..(int)declared];
+        }
+        finally
         {
-            throw new CryptographicException(
-                $"Decrypted blob has an implausible length field ({declared} of {plain.Length} bytes).");
+            CryptographicOperations.ZeroMemory(plain);
+            CryptographicOperations.ZeroMemory(digest);
         }
-
-        return plain[4..(int)declared];
     }
 
     /// <summary>
@@ -81,19 +85,37 @@ public static class LocalBlobCipher
     /// </summary>
     public static byte[] Encrypt(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> localKeyBytes)
     {
-        var padded = ((payload.Length + 4) + 15) & ~15;
+        const int BlockMask = AesIge.BlockSize - 1;
+        var declared = checked(payload.Length + sizeof(uint));
+        var padded = checked(declared + BlockMask) & ~BlockMask;
         var plain = new byte[padded];
-        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(plain, (uint)(payload.Length + 4));
-        payload.CopyTo(plain.AsSpan(4));
-        RandomNumberGenerator.Fill(plain.AsSpan(4 + payload.Length));
+        Span<byte> digest = stackalloc byte[SHA1.HashSizeInBytes];
+        try
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(plain, (uint)declared);
+            payload.CopyTo(plain.AsSpan(sizeof(uint)));
+            RandomNumberGenerator.Fill(plain.AsSpan(declared));
 
-        var msgKey = SHA1.HashData(plain)[..MsgKeySize];
-        var (aesKey, aesIv) = MtpAesKey.Derive(msgKey, localKeyBytes);
-        var ciphertext = AesIge.Encrypt(plain, aesKey, aesIv);
+            SHA1.HashData(plain, digest);
+            var msgKey = digest[..MsgKeySize];
+            var ciphertext = Transform(plain, msgKey, localKeyBytes, decrypt: false);
+            return [.. msgKey, .. ciphertext];
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(plain);
+            CryptographicOperations.ZeroMemory(digest);
+        }
+    }
 
-        var result = new byte[MsgKeySize + ciphertext.Length];
-        msgKey.CopyTo(result, 0);
-        ciphertext.CopyTo(result.AsSpan(MsgKeySize));
-        return result;
+    private static byte[] Transform(ReadOnlySpan<byte> input, ReadOnlySpan<byte> msgKey, ReadOnlySpan<byte> localKey, bool decrypt)
+    {
+        var (key, iv) = MtpAesKey.Derive(msgKey, localKey);
+        try { return decrypt ? AesIge.Decrypt(input, key, iv) : AesIge.Encrypt(input, key, iv); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(iv);
+        }
     }
 }

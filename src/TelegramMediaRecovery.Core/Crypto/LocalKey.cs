@@ -19,8 +19,10 @@ public sealed class LocalKey
 
     private readonly byte[] _bytes;
 
+    /// <summary>Creates a key that owns a copy of the supplied bytes.</summary>
     public LocalKey(byte[] bytes)
     {
+        ArgumentNullException.ThrowIfNull(bytes);
         if (bytes.Length is not (LegacyKeySize or ShortKeySize))
         {
             throw new ArgumentException(
@@ -28,7 +30,7 @@ public sealed class LocalKey
                 nameof(bytes));
         }
 
-        _bytes = bytes;
+        _bytes = (byte[])bytes.Clone();
     }
 
     /// <summary>Number of bytes in the key.</summary>

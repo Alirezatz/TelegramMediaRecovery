@@ -39,6 +39,83 @@ public sealed class CacheUsageTests
         Assert.False(Directory.Exists(fixture.Output));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VideoThumbnailUsesTheFullDocumentIdentity(bool streamed)
+    {
+        using var fixture = new RecoveryFixture();
+        const ulong id = 0xB3E53467ABCDEF00UL;
+        var expected = RecoveryFixture.Bitmap(22, 256);
+        var videoKey = streamed ? new CacheKey(0x10000UL | (id >> 48), (id << 16) | 1) : new CacheKey(0x104, id);
+        fixture.Add(streamed ? "media_cache" : "cache", videoKey, VideoHeader());
+        fixture.Add("cache", new CacheKey(0x204, id), RecoveryFixture.Bitmap(11));
+        fixture.Add("cache", new CacheKey(0x780504, id), expected);
+        fixture.Add("cache", new CacheKey(0x780804, id), RecoveryFixture.Bitmap(33, 512));
+        fixture.Add("cache", new CacheKey(0x204, id & 0xFFFFFFFFFFFFUL), RecoveryFixture.Bitmap(44, 512));
+        if (!streamed) { fixture.Add("cache", new CacheKey(0x205, id), RecoveryFixture.Bitmap(55, 512)); }
+        fixture.Commit();
+
+        using var session = new RecoverySession(fixture.Source);
+        var video = Assert.Single(session.Scan().Items, item => item.Format.Kind == MediaKind.Video);
+        var thumbnail = Assert.IsType<RecoveryItem>(video.VideoThumbnail);
+        Assert.Equal(CacheUsage.DocumentThumbnail, thumbnail.Usage);
+        Assert.Equal(expected, session.ReadPreviewBytes(thumbnail));
+        Assert.Collection(video.VideoThumbnails,
+            first => Assert.Same(thumbnail, first),
+            second => Assert.Equal(RecoveryFixture.Bitmap(11), session.ReadPreviewBytes(second)));
+    }
+
+    [Fact]
+    public void StreamedVideoLeavesAmbiguousThumbnailsUnmatched()
+    {
+        using var fixture = new RecoveryFixture();
+        const ulong id = 0x1234UL;
+        fixture.Add("media_cache", new CacheKey(0x10000, id << 16), VideoHeader());
+        fixture.Add("cache", new CacheKey(0x204, id), RecoveryFixture.Bitmap(11));
+        fixture.Add("cache", new CacheKey(0x205, id), RecoveryFixture.Bitmap(22));
+        fixture.Commit();
+
+        using var session = new RecoverySession(fixture.Source);
+        var video = Assert.Single(session.Scan().Items, item => item.Format.Kind == MediaKind.Video);
+        Assert.Null(video.VideoThumbnail);
+        Assert.Empty(video.VideoThumbnails);
+    }
+
+    [Fact]
+    public void VideoNeverUsesAThumbnailFromAnotherAccount()
+    {
+        using var fixture = new RecoveryFixture();
+        using var other = new RecoveryFixture();
+        const ulong id = 0x1234UL;
+        fixture.Add("cache", new CacheKey(0x104, id), VideoHeader());
+        other.Add("cache", new CacheKey(0x204, id), RecoveryFixture.Bitmap(11));
+        fixture.Commit();
+        other.Commit();
+        var otherAccount = Path.Combine(other.Source, "user_data");
+        foreach (var path in Directory.EnumerateFiles(otherAccount, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(fixture.Source, "user_data#2", Path.GetRelativePath(otherAccount, path));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(path, target);
+        }
+
+        using var session = new RecoverySession(fixture.Source);
+        var items = session.Scan().Items;
+        var video = Assert.Single(items, item => item.Format.Kind == MediaKind.Video);
+        var thumbnail = Assert.Single(items, item => item.Usage == CacheUsage.DocumentThumbnail);
+        Assert.Equal("user_data#2", thumbnail.Account);
+        Assert.Null(video.VideoThumbnail);
+    }
+
+    private static byte[] VideoHeader()
+    {
+        var bytes = new byte[32];
+        "ftyp"u8.CopyTo(bytes.AsSpan(4));
+        "isom"u8.CopyTo(bytes.AsSpan(8));
+        return bytes;
+    }
+
     [Fact]
     public void SelectedExportPreservesRolesInJsonAndCsv()
     {

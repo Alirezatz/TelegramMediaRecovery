@@ -17,7 +17,7 @@ Reference repositories:
 
 ```
 tdata/
-├─ key_datas                     TDF$ container: passcode salt + wrapped local key + wrapped info
+├─ key_datas                     TDF$ container: salt + wrapped local key + wrapped info + optional trailer
 ├─ <16 hex chars>/maps           legacy (pre-multi-account) variant of the same
 └─ user_data#N/
    ├─ cache/0/                   one cache database generation
@@ -25,6 +25,15 @@ tdata/
    │  └─ XX/XXXXXXXXXXXX         the values, two hex digits of directory then twelve of file name
    └─ media_cache/0/             the same, for streamed video and audio
 ```
+
+Named profiles launched with `-key <name>` use `key_<name>s` and `user_<name>[#N]`. The `s` is the safe
+file suffix; older key copies use `0` or `1`. Account directories belonging to one profile share that
+profile's local key. [Telegram key name](https://github.com/telegramdesktop/tdesktop/blob/v7.3.0/Telegram/SourceFiles/storage/storage_domain.cpp#L66-L70) ·
+[Account directory name](https://github.com/telegramdesktop/tdesktop/blob/v7.3.0/Telegram/SourceFiles/storage/storage_account.cpp#L124-L134)
+
+A backup can contain an unsuffixed key whose last character also matches a slot suffix. Recovery
+tries the bare name when its account directory exists, the slot's profile has no account directory,
+and the bare profile has no assigned key candidate. The key must open an index header for that account.
 
 Read path for one value:
 
@@ -55,11 +64,18 @@ files.
 where the length is a **big-endian** `quint32` and `0xFFFFFFFF` encodes a null (empty) array. Qt's
 `QDataStream` default byte order is big-endian and Telegram Desktop never changes it.
 
-`key_datas` holds three arrays in this order:
+The original multi-account `key_datas` holds three arrays in this order:
 
 ```
 salt (32) ‖ keyEncrypted ‖ infoEncrypted
 ```
+
+The version-2 layout appends a fourth `QByteArray`. With app lock enabled, the second array is null
+and the local key is in the trailer. The trailer starts with four big-endian `quint32` fields for
+the magic `0x4B443200`, format version `2`, committed generation and wrapper count. Each wrapper
+stores the derivation family, generation, three cost parameters, salt array and encrypted key array.
+The reader selects the wrapper whose generation matches the committed generation. An extended file
+can also carry an open wrapper for use with an empty passcode. [Telegram key trailer reader and writer](https://github.com/telegramdesktop/tdesktop/blob/v7.3.0/Telegram/SourceFiles/storage/storage_domain.cpp#L121-L234)
 
 ---
 
@@ -69,13 +85,17 @@ salt (32) ‖ keyEncrypted ‖ infoEncrypted
 > Constants: `LocalEncryptSaltSize = 32`, `kStrongIterationsCount = 100000`,
 > `LocalEncryptIterCount = 4000`, `LocalEncryptNoPwdIterCount = 4`
 
-### 3.1 Modern (`key_datas`)
+### 3.1 Multi-account (`key_datas`)
 
 ```
 inner  = SHA512( salt ‖ passcode ‖ salt )
 key    = PBKDF2-HMAC-SHA512( inner, salt, iterations, dkLen = 256 )
 iterations = 100000 when a passcode is set, otherwise 1
 ```
+
+The original three-array layout and the version-2 open wrapper use PBKDF2. A version-2 passcode wrapper
+instead uses Argon2id or scrypt with the recorded parameters. Both derive the 256-byte wrapping key
+that is passed to the same AES-IGE envelope reader. [Telegram passcode derivation](https://github.com/telegramdesktop/tdesktop/blob/v7.3.1/Telegram/SourceFiles/storage/details/storage_file_utilities.cpp#L505-L584)
 
 ### 3.2 Legacy (`<hash>/maps`)
 
@@ -126,7 +146,7 @@ into a clear error instead of 256 bytes of noise.
 
 ---
 
-## 4. The `TDEF$` container
+## 4. The `TDEF` container
 
 Every cache value and every binlog lives in one.
 
@@ -136,7 +156,8 @@ Every cache value and every binlog lives in one.
 [0:4]     "TDEF"                       also the base::FileLock::kSkipBytes region
 [4:68]    salt, 64 bytes, in clear
 [68:116]  encrypted header (48 bytes = 3 CTR blocks):
-            uint32 format | uint32 reserved | uint64 applicationVersion | byte checksum[32]
+            uint8 format | 24 reserved bits | uint32 reserved
+            | uint64 applicationVersion | byte checksum[32]
 [116:]    encrypted payload; the CTR counter continues from block 3
 ```
 
@@ -146,7 +167,9 @@ The header checksum is
 SHA256( localKey ‖ salt ‖ format ‖ reserved ‖ applicationVersion )
 ```
 
-so opening a file both proves the key is right and proves the bytes are a real container.
+The reader verifies the header checksum and supports format `0`. The format is the first byte of the
+decrypted header. Both reserved fields contribute to the checksum.
+[Upstream encrypted file reader](https://github.com/desktop-app/lib_storage/blob/master/storage/storage_encrypted_file.cpp#L128-L159).
 
 ### 4.1 Key and counter derivation
 
@@ -170,6 +193,9 @@ block 3, the header occupied blocks 0..2.
 
 `File::writeWithPadding()` rounds the payload up to a multiple of 16 and fills the tail with random bytes.
 So a value whose logical size is 1481 occupies 1488 bytes on disk, and only the first 1481 are real.
+The container exposes the stored size. Indexed reads use the logical size from the cache record.
+Index replay drops an incomplete final encrypted block after verifying the TDEF header and reports
+the physical truncation. Regular cache values still require an aligned payload.
 
 ### 4.3 File locking
 
@@ -178,9 +204,9 @@ So a value whose logical size is 1481 occupies 1488 bytes on disk, and only the 
 > Source: `Telegram/SourceFiles/storage/storage_file_lock.h` → `kLockOffset = 0`, `kLockLimit = kSkipBytes = 4`
 > and `storage_file_lock_win.cpp` → `LockFile(handle, 0, 0, 4, 0)`
 
-Only the `TDEF` magic lives in that range, so a reader can start at offset 4 and read everything else. A
-running Telegram Desktop therefore does not block a recovery run; `TdefFile.IsLocked` reports whether the
-magic check had to be skipped.
+Only the `TDEF` magic lives in that range. When reading the magic returns Windows
+`ERROR_LOCK_VIOLATION`, the reader proceeds from offset 4 and validates the encrypted header.
+`TdefFile.IsLocked` records that lock conflict. Other I/O errors propagate normally.
 
 ---
 
@@ -276,8 +302,11 @@ wide:    size = raw[8] | (raw[16] << 8) | (raw[24] << 16)
 
 Using the wrong layout changes both field offsets and record framing. `CacheBinlogReader` tries both
 layouts and chooses the longest valid parsed prefix, validating that each wide element fits in one byte.
-Callers can also select a layout explicitly with `CacheRecordFormat`. The reader's hard upper bound for
-a cached value is `kDataSizeLimit = 8 << 24` = 128 MiB.
+When both layouts stop at the same bundle header, the reader compares how many bundled stores each
+layout validated before stopping. Equal progress retains the official compact layout.
+Callers can also select a layout explicitly with `CacheRecordFormat`. The indexed size field can
+represent up to `0xFFFFFF` bytes. The recovery tool defaults to a 128 MiB limit, which also applies to
+place files read without an index.
 
 ### 5.4 Multi* records
 
@@ -288,6 +317,7 @@ struct MultiAccess { uint8 type; uint8 count[3]; EstimatedTimePoint t;}; // 16-b
 ```
 
 `count` is a `std::array<uint8,3>` (`RecordsCount`), bounded by `kBundledRecordsLimit = 1 << 24`.
+The header's time-tracking flag enables `MultiAccess` records.
 
 ### 5.5 Replay semantics
 
@@ -298,14 +328,13 @@ struct MultiAccess { uint8 type; uint8 count[3]; EstimatedTimePoint t;}; // 16-b
 |---|---|
 | `Store` / `MultiStore` | insert or **replace** the entry for the key |
 | `MultiRemove` | erase the key |
-| `MultiAccess` | refresh only the access clock; the entry itself is untouched |
+| `MultiAccess` | update the listed keys' last-use time, or only the clock when the list is empty |
 
-Framing stops at the first record that does not make sense (`BinlogWrapper::readRecord()` returns an empty
-span for an unknown or oversized record), and a `Store` whose size is impossible is a **hard stop**, because
-`processRecordStoreGeneric()` returns `false` and that ends `readTillEnd`. A binlog truncated by a killed
-process therefore costs the tail, never the whole file.
-`processRecordMultiStore()` applies the same validation to every bundled part; an invalid part stops
-replay before later parts, while entries already replayed from that bundle remain available.
+Recovery checks each `Store` type, encoded size and key before applying it, including every member of
+a `MultiStore`. An invalid or incomplete member stops replay at the bundle and preserves its valid
+prefix. For a complete record with a rejected field, the warning identifies the field and byte offset,
+and the place is excluded from unverified orphan recovery. Each recovered value still has to match
+its recorded checksum.
 
 ### 5.6 The `tag` byte
 
@@ -338,17 +367,26 @@ without a known storage key. Explicit thumbnail/profile roles take precedence ov
 These roles do not describe the visual contents: a logo sent as a photo is still a photo; a small square
 image is not proof of an avatar. Unknown roles are retained, and no classification changes source bytes.
 
+The browser matches cached document thumbnails to videos by account and document ID. Whole-document
+keys include a data-center byte, so those videos also require a match on that byte. For a documented
+streamed document key, the full ID combines the low 16 bits of `high` with the upper 48 bits of `low`.
+The current stream key carries no usable data-center field, so thumbnails from different data centers
+make the match ambiguous. A message-specific custom video cover is a separate photo linked through
+message metadata.
+
 ### 5.7 Timestamps
 
-`EstimatedTimePoint` is a monotonic counter (`relative1 | relative2 << 32`) plus the wall-clock reading at
-the moment the counter had that value (`system`). The client keeps a running maximum of `relative`, so
+`EstimatedTimePoint` pairs a monotonic counter (`relative1 | relative2 << 32`) with a Unix wall-clock
+reading (`system`). A standalone store records its event time. A subsequent `MultiAccess` supplies the
+last-use time for the keys it names. A clock update with zero keys leaves all entry times intact.
 
-```
-absolute(entry) = entry.time.system + (maxRelative - entry.relative)
-```
-
-is a good estimate, and it is what `CacheEntry.EstimatedLastUse` holds. `MultiAccess` updates the entry's
-`relative` but not its `system`, so for an old value the estimate stays near the original write time.
+The compactor writes `MultiStore` with a shared wall-clock reading and each key's original relative
+last use. The reader keeps that clock group with the compacted entries it dates. The estimate uses
+the distance from the newest preserved use in the group and the native counter's Unix-time origin.
+Later access events supply their wall-clock reading to the entries they name. Clock adjustments and
+missing events can reduce the precision of the compacted estimates.
+[Upstream access replay](https://github.com/desktop-app/lib_storage/blob/0dd4c906021e2c66feb3b178647b70e3751cf4ca/storage/cache/storage_cache_database_object.cpp#L564-L579)
+and [compactor record writing](https://github.com/desktop-app/lib_storage/blob/0dd4c906021e2c66feb3b178647b70e3751cf4ca/storage/cache/storage_cache_compactor.cpp#L361-L366).
 
 ### 5.8 Place ids
 
@@ -371,9 +409,26 @@ the two-character bucket directories (`00` … `FF`) come from. Example: the raw
 ### 5.9 Cache versions
 
 `DatabaseObject::computePath()` returns `base + std::to_string(version) + '/'`, and a little-endian
-`int32` in a file called `version` names the live generation. The marker can be missing or stale, so this
-reader enumerates every numeric folder that actually contains a binlog and treats the marked one as
-authoritative; older folders are only consulted when a value fails its checksum in the live one.
+`int32` in a file called `version` names the live generation. The reader enumerates numeric generation
+directories, including those whose index is missing. The marked directory takes precedence when present.
+Within each generation Telegram adopts a completed `binlog-ready` before it opens `binlog`. Recovery
+reads in that order. A complete ready index controls which keys are live. The regular index can still
+supply matching copies, and errors in that optional index are silent. When the ready index cannot be
+replayed, recovery reports the problem and tries the regular index. If neither copy is complete,
+a readable prefix is retained, with `binlog-ready` taking
+precedence when both contain one. [Upstream index opening](https://github.com/desktop-app/lib_storage/blob/0dd4c906021e2c66feb3b178647b70e3751cf4ca/storage/cache/storage_cache_database_object.cpp#L193-L204)
+Older indexes can supply other keys and alternate locations for a current key with the same size and
+checksum. The lookup retains the directory and place named by each index, including when version
+numbers coincide. Each generation also contributes the places named by its surviving entries to the
+set of indexed locations used during orphan recovery. Every indexed value is verified against the
+current entry before publication.
+
+When both copies stop after readable records, historical recovery also considers the second prefix.
+These entries follow the normal generation indexes in recovery order and use the same size and
+checksum checks. The manifest labels files using these supplemental entries `binlog-fallback`.
+A companion can also supply another physical copy of an already selected entry when its key, size
+and checksum agree. This applies within the selected generation with `--live-version-only`.
+The orphan scan excludes places named by the readable companion prefix of the selected generation.
 
 ### 5.10 Reading while the app is running
 
@@ -423,11 +478,10 @@ repeat count:
 
 ### 6.2 Headers
 
-The header slice always uses the complex serialization. Its part offsets are **file-absolute** — typically
-the `moov` index at the end of an MP4. When the header qualifies as *good*
-(`ComputeIsGoodHeader`: the file is larger than `kMaxOnlyInHeader` and at most
-`kPartsOutsideFirstSliceGood` parts sit at or beyond `kInSlice`) the first slice's own map is appended, and
-that second map's offsets already start at 0, so it merges in as is:
+Slice zero can hold continuous file bytes or a table of **file-absolute** ranges, such as an MP4
+`moov` index at the end of the file. When the client serializes a good header together with the first
+slice, it writes the complex header first. The appended first-slice ranges start at zero. An empty
+appended table is valid. The client can add zero padding to disambiguate a serialized length.
 
 ```
 header map (offsets at/after 8 MiB)  ‖  first-slice map (offsets from 0)
@@ -435,12 +489,66 @@ header map (offsets at/after 8 MiB)  ‖  first-slice map (offsets from 0)
 
 ### 6.3 Reassembly
 
-`StreamedFilePlanner` classifies each value and produces a list of `(offset, bytes)` parts;
-`StreamedFileWriter` creates the file at its final length (sparse) and writes each part at its offset, so
-missing ranges stay as zeros and a 4 GB video never becomes a 4 GB array. Coverage is
-`cached bytes / reconstructed size`, counting overlapping ranges once, which is what `--min-coverage`
-is compared against. Reconstructed size means the end of the last known part. The original trailing
-extent is not stored here, so 100% coverage does not prove the original file is complete.
+`SliceLayoutReader` validates the framing, including an optional first slice and permitted padding.
+The planner combines the selected ranges and identifies the media from the reconstructed prefix.
+The original length can be absent.
+A native part shorter than the part size used by its writer ends at EOF. If both 128 KiB and
+1 MiB layouts fit a table, the last part must be short in both to establish EOF. When an independently verified header map holds such
+a part, its endpoint and digest can distinguish a raw final body slice from a legal table with the same
+serialized bytes. A container boundary can also settle the choice when raw bytes reach it exactly and the
+table interpretation would put a native short final part before it or violate both supported part layouts.
+Splitting a folded raw slice into 128 KiB output ranges does not establish the native part size.
+The planner evaluates both supported sizes against the actual table entries and the folded slice length.
+Within a scan, a confirmed choice stays associated with that same checksum-verified entry. An unresolved
+unaligned tail favors the table.
+64Gram can use 1 MiB parts within the same 8 MiB slice span. A value aligned to 128 KiB can then represent
+either raw bytes or a sparse table with a short final part. Verified part geometry and media headers guide the
+choice, and the report records remaining uncertainty.
+[Telegram's part validation](https://github.com/telegramdesktop/tdesktop/blob/d9e3a015e30b62e3af643e71d5198bc1c883a09a/Telegram/SourceFiles/media/streaming/media_streaming_loader.cpp#L13-L17) ·
+[slice serialization](https://github.com/telegramdesktop/tdesktop/blob/d9e3a015e30b62e3af643e71d5198bc1c883a09a/Telegram/SourceFiles/media/streaming/media_streaming_reader.cpp#L778-L799) ·
+[64Gram part sizing](https://github.com/TDesktop-x64/tdesktop/commit/71d935bcedec83d6b6eacc2bd8be2216805219ca).
+
+A valid ID3v2.2–2.4 header establishes the minimum end of the tag even when the first audio frame
+is missing. A v2.4 footer, when declared, contributes another ten bytes to that bound. A verified ADTS
+header extends the minimum to the end of the declared frame, including when the frame follows an ID3 tag.
+The stream probe follows consecutive frame lengths in 16 KiB windows. It carries up to six bytes of
+a split header and stops at a gap or invalid frame boundary. A tag alone leaves the audio format
+provisional, so losing the first frame cannot turn previously verified AAC into MP3 in the same session.
+[ID3v2.3 tag size](https://id3.org/id3v2.3.0) · [ID3v2.4 footer](https://id3.org/id3v2.4.0-structure) ·
+[ADTS frame length](https://github.com/FFmpeg/FFmpeg/blob/master/libavcodec/adts_header.c#L44-L69)
+
+`StreamedFileWriter` writes verified ranges at their offsets and sets the final logical length. It requests
+sparse allocation for gaps on Windows and uses normal seek-created holes on systems that support them.
+An unsupported filesystem can allocate the full span. Coverage counts overlapping ranges once and
+divides cached bytes by the minimum expected original size. The last indexed body slice supplies a
+lower bound even when its data is missing. For an unreadable unaligned body, the bound subtracts the
+maximum table framing from the indexed size. The framing comprises a count, up to 80 pairs of offset and
+length fields, and up to two padding bytes. A later verified read can establish the actual layout.
+The probe starts in the first 4 KiB of contiguous media.
+RIFF sizes for WAVE, AVI and WebP, verified ISO box headers, and finite EBML Segment sizes can raise that bound.
+For unindexed RIFF values, the probe checks the form declaration separately from a first child whose
+header may include storage padding. A recognized ISO `ftyp` major brand and a valid declared box
+length establish a lower bound even if the minor version is missing.
+The EBML size field encodes a payload length or the unknown-size marker. A finite Segment contributes the
+end of its declared payload to the known span. At that boundary the probe can include another finite Segment
+when verified header bytes establish the same document type. A recognized continuation with an unverified
+document type or an incomplete Segment header leaves the inspection limited. A complete unknown-size
+marker leaves the original length unknown.
+[RFC 8794 §§6, 9](https://www.rfc-editor.org/rfc/rfc8794.html#section-6)
+· [RFC 9559 §4.5](https://www.rfc-editor.org/rfc/rfc9559.html#section-4.5)
+
+For OpenDML AVI the probe
+follows verified `AVIX` siblings at their word-aligned offsets. The ISO walk can follow verified headers at later
+offsets and identify pure audio in a neutral MP4 container when its movie metadata establishes every track's type.
+An open-ended `moov` carries no length of its own, but its
+finite children can establish a minimum end. At the inspection limit, the walk keeps verified bounds
+and can identify a movie from the final inspected child. JPEG 2000 signatures and image brands disable
+the MP4 fallback from a generic ISO brand.
+A container declaration alone never extends the output file, and further boxes can follow a fully
+cached span.
+[RIFF chunk sizes](https://learn.microsoft.com/en-us/windows/win32/xaudio2/resource-interchange-file-format--riff-) ·
+[ISO media atom sizes](https://developer.apple.com/documentation/quicktime-file-format/atoms) ·
+[JPEG 2000 file identification](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-T.800-201906-S%21%21PDF-E&lang=f&type=items#page=155).
 
 ---
 

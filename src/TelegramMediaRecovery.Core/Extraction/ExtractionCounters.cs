@@ -30,17 +30,23 @@ public sealed class ExtractionCounters
     /// <summary>TDEF files found on disk that no live binlog entry references.</summary>
     public long OrphanCandidates;
 
+    internal void RecordWrite(long size)
+    {
+        Interlocked.Add(ref BytesWritten, size);
+        Interlocked.Increment(ref FilesWritten);
+    }
+
     /// <summary>Records a skipped value.</summary>
     public void Skip(SkipReason reason) => _skipped.AddOrUpdate(reason, 1, static (_, v) => v + 1);
 
     /// <summary>Merges the counters of a finished database into this one.</summary>
     public void Merge(ExtractionCounters other)
     {
-        EntriesSeen += other.EntriesSeen;
-        FilesWritten += other.FilesWritten;
-        BytesWritten += other.BytesWritten;
-        Duplicates += other.Duplicates;
-        OrphanCandidates += other.OrphanCandidates;
+        Interlocked.Add(ref EntriesSeen, Interlocked.Read(ref other.EntriesSeen));
+        Interlocked.Add(ref FilesWritten, Interlocked.Read(ref other.FilesWritten));
+        Interlocked.Add(ref BytesWritten, Interlocked.Read(ref other.BytesWritten));
+        Interlocked.Add(ref Duplicates, Interlocked.Read(ref other.Duplicates));
+        Interlocked.Add(ref OrphanCandidates, Interlocked.Read(ref other.OrphanCandidates));
 
         foreach (var (reason, count) in other._skipped)
         {

@@ -1,274 +1,852 @@
 <Window x:Class="TelegramMediaRecovery.Desktop.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Telegram Media Recovery" Width="1440" Height="920" MinWidth="1120" MinHeight="640"
-        WindowStartupLocation="CenterScreen" Background="#F2F5F9"
-        FontFamily="Segoe UI" Language="en-US" FontSize="13" Foreground="#243247">
+        xmlns:vm="clr-namespace:TelegramMediaRecovery.Desktop.ViewModels"
+        xmlns:views="clr-namespace:TelegramMediaRecovery.Desktop.Views"
+        Title="{Binding Text[AppTitle], Mode=OneWay}" Language="{Binding WindowLanguage, Mode=OneWay}"
+        Icon="/TelegramMediaRecovery;component/Assets/TelegramMediaRecovery.ico"
+        Width="1440" Height="920" MinWidth="630" MinHeight="480"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource CanvasBrush}"
+        FontFamily="Segoe UI" FontSize="13" Foreground="{StaticResource InkBrush}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVisibility" />
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#DFE6EF" />
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="9" />
         </Style>
-        <Style TargetType="ComboBox">
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Padding" Value="7,3" />
+        <Style x:Key="SectionHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <Style x:Key="FilterLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#64748B" />
-            <Setter Property="Margin" Value="0,16,0,7" />
+        <Style x:Key="SecondaryText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{StaticResource SecondaryInkBrush}" />
         </Style>
-        <Style x:Key="SubtleButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="#287EB4" />
-            <Setter Property="Padding" Value="5,5" />
+        <Style x:Key="SourceErrorMessage" TargetType="TextBlock">
+            <Setter Property="Text" Value="{Binding SourceError}" />
+            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+            <Setter Property="Background" Value="{StaticResource ErrorSurfaceBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Padding" Value="7,5" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SourceError}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+            <Setter Property="Margin" Value="0,10,0,5" />
+        </Style>
+        <Style x:Key="WorkspaceTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource SecondaryInkBrush}" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="13,5" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Plate" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Plate" Property="Background" Value="{StaticResource HoverBrush}" /></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Plate" Property="Background" Value="{StaticResource AccentTintBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#F7F9FC" />
-            <Setter Property="Foreground" Value="#64748B" />
-            <Setter Property="FontWeight" Value="Normal" />
-            <Setter Property="Padding" Value="10,9" />
-            <Setter Property="BorderBrush" Value="#E8EDF4" />
+            <Setter Property="Background" Value="{StaticResource QuietSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource SecondaryInkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="8,7" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+        </Style>
+        <Style x:Key="SizeColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+            <Setter Property="Padding" Value="4,7,10,7" />
+        </Style>
+        <Style x:Key="SelectionColumnHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="0" />
         </Style>
         <Style TargetType="DataGridCell">
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="4" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
             <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+                </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#EAF4FD" />
-                    <Setter Property="Foreground" Value="#243247" />
+                    <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="SelectionMarkerCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="GapBadge">
+            <Border CornerRadius="9" Padding="7,2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Background="{StaticResource GapSurfaceBrush}" ToolTip="{Binding State}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding StateKind}" Value="{x:Static vm:CacheState.Gaps}">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StateKind}" Value="{x:Static vm:CacheState.Unavailable}">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Text="{Binding State}" FontSize="11" Foreground="{StaticResource GapBrush}" />
+            </Border>
+        </DataTemplate>
     </Window.Resources>
 
-    <Grid Margin="20,16">
+    <Grid x:Name="WindowBody" Margin="16,12,16,8">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-
-        <Grid Margin="0,0,0,16">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel>
-                <TextBlock Text="Telegram Media Recovery" FontSize="24" FontWeight="SemiBold" />
-                <TextBlock Text="Recover cached media. Browse first, then export your selection." Foreground="#718096" Margin="0,5,0,0" />
-            </StackPanel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="#59728D" FontSize="12"
-                       Text="01  Source     →     02  Scan     →     03  Browse and preview     →     04  Export" />
-        </Grid>
-
-        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,13" Margin="0,0,0,14">
+        <Border x:Name="SourcePanel" Padding="12,10" Margin="0,0,0,10">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Panel}">
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding HasCatalog}" Value="False" />
+                                <Condition Binding="{Binding ShowSourceEditor}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="HorizontalAlignment" Value="Right" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="Source" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,12,0" />
-                <ComboBox Grid.Column="1" x:Name="SourcePathBox" IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding DetectedSources}"
-                          Text="{Binding SourcePath, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEditSource}"
-                          ToolTip="Choose tdata, a cache snapshot or the Telegram Desktop directory." Margin="0,0,10,0" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" IsEnabled="{Binding CanEditSource}">
-                    <Button Content="Choose folder..." Click="OnBrowseSource" />
-                    <Button Content="Find local data" Command="{Binding FindSourcesCommand}" Margin="0,0,16,0" />
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid x:Name="ActiveSourceBar" Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="ActiveSourceText" Style="{StaticResource SecondaryText}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding ActiveSourcePath}">
+                        <Run Text="{Binding Text[BrowsingPrefix], Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding ActiveSourceName, Mode=OneWay}" />
+                    </TextBlock>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Button x:Name="CompactSourceErrorButton" Content="{Binding Text[SourceErrorAction], Mode=OneWay}" Click="OnOpenDiagnostics"
+                                Foreground="{StaticResource ErrorBrush}" FontWeight="SemiBold" ToolTip="{Binding SourceError}"
+                                AutomationProperties.HelpText="{Binding SourceError}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SourceError}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="ChangeSourceButton" Content="&#xF12B;" Click="OnChangeSource" IsEnabled="{Binding CanEditSource}"
+                                AutomationProperties.Name="{Binding Text[ChangeSource], Mode=OneWay}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowSourceEditor}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="HideSourceEditorButton" Content="&#xE70E;" Click="OnHideSourceEditor" Style="{StaticResource IconButton}"
+                                Visibility="{Binding ShowSourceEditor, Converter={StaticResource BoolVisibility}}" IsEnabled="{Binding CanEditSource}"
+                                AutomationProperties.Name="{Binding Text[HideSourceEditor], Mode=OneWay}" />
+                        <Button x:Name="RescanButton" Content="&#xE72C;" Command="{Binding ScanCommand}" Margin="6,0,0,0"
+                                AutomationProperties.Name="{Binding Text[Rescan], Mode=OneWay}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowSourceEditor}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding HasPendingSource}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                <StackPanel x:Name="SourceEditor" Grid.Row="1" Visibility="{Binding ShowSourceEditor, Converter={StaticResource BoolVisibility}}">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasCatalog}" Value="True"><Setter Property="Grid.ColumnSpan" Value="2" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <Grid IsEnabled="{Binding CanEditSource}">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="SourceLabel" Text="{Binding Text[FolderToScan], Mode=OneWay}" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ComboBox Grid.Column="1" x:Name="SourcePathBox" IsEditable="True" IsTextSearchEnabled="False"
+                                  ItemsSource="{Binding DetectedSources}" Text="{Binding SourcePath, UpdateSourceTrigger=PropertyChanged}"
+                                  AutomationProperties.Name="{Binding Text, ElementName=SourceLabel}"
+                                  ToolTip="{Binding Text[SourceFolderHint], Mode=OneWay}" Margin="0,0,8,0" />
+                        <Button x:Name="BrowseSourceButton" Grid.Column="2" Content="&#xF12B;" Click="OnBrowseSource" Margin="0,0,6,0"
+                                Style="{StaticResource IconButton}" ToolTip="{Binding Text[ChooseFolder], Mode=OneWay}"
+                                AutomationProperties.Name="{Binding Text[ChooseFolder], Mode=OneWay}" />
+                        <Button Grid.Column="3" Content="&#xE721;" Click="OnFindSources" Style="{StaticResource IconButton}"
+                                ToolTip="{Binding Text[FindLocalData], Mode=OneWay}" AutomationProperties.Name="{Binding Text[FindLocalData], Mode=OneWay}" />
+                        <StackPanel x:Name="ScanControls" Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="12,0,0,0">
+                            <Button Content="&#xE72E;" Click="OnShowPasscode" VerticalAlignment="Center" Margin="0,0,6,0"
+                                    AutomationProperties.Name="{Binding Text[LocalPasscode], Mode=OneWay}"
+                                    AutomationProperties.HelpText="{Binding Text[PasscodeHint], Mode=OneWay}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowPasscode}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <TextBlock Text="{Binding Text[LocalPasscode], Mode=OneWay}" Style="{StaticResource SecondaryText}" VerticalAlignment="Center"
+                                       Margin="0,0,8,0" Visibility="{Binding ShowPasscode, Converter={StaticResource BoolVisibility}}" />
+                            <PasswordBox x:Name="PasscodeBox" Width="104" Margin="0,0,8,0" PasswordChanged="OnPasscodeChanged"
+                                         Visibility="{Binding ShowPasscode, Converter={StaticResource BoolVisibility}}"
+                                         AutomationProperties.Name="{Binding Text[LocalPasscode], Mode=OneWay}" ToolTip="{Binding Text[PasscodeHint], Mode=OneWay}" />
+                            <Button x:Name="StartScanButton" Content="{Binding ScanActionLabel}" Command="{Binding ScanCommand}" Style="{StaticResource PrimaryButton}"
+                                    ContentTemplate="{StaticResource IconAndLabel}" Tag="&#xE8FE;" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel x:Name="SourceNotices">
+                        <TextBlock Text="{Binding Text[PendingSourceHint], Mode=OneWay}" Style="{StaticResource SecondaryText}"
+                                   TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasPendingSource, Converter={StaticResource BoolVisibility}}" />
+                        <TextBlock x:Name="SourceErrorText" Style="{StaticResource SourceErrorMessage}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
                 </StackPanel>
-                <TextBlock Grid.Column="3" Text="Local passcode" VerticalAlignment="Center" Foreground="#64748B" FontSize="12" Margin="0,0,8,0" />
-                <PasswordBox Grid.Column="4" x:Name="PasscodeBox" Width="125" Height="32" Margin="0,0,16,0"
-                             PasswordChanged="OnPasscodeChanged" IsEnabled="{Binding CanEditSource}" ToolTip="Leave empty if no local passcode is set." />
-                <Button Grid.Column="5" Content="Scan media" Style="{StaticResource PrimaryButton}" Command="{Binding ScanCommand}" Margin="0" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="5" Text="{Binding CatalogSummary}"
-                           Foreground="#718096" FontSize="12" Margin="0,9,0,0" TextWrapping="Wrap" />
+                <Button x:Name="OptionsButton" Grid.Column="1" Content="&#xE712;" VerticalAlignment="Top" Margin="6,0,0,0"
+                        Click="OnOpenOptions" AutomationProperties.Name="{Binding Text[MoreOptions], Mode=OneWay}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasCatalog}" Value="False"><Setter Property="Grid.Row" Value="1" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Popup x:Name="OptionsPopup" Placement="Bottom" PlacementTarget="{Binding ElementName=OptionsButton}"
+                       DataContext="{Binding DataContext, ElementName=OptionsButton}" StaysOpen="False" AllowsTransparency="True"
+                       Opened="OnOptionsOpened">
+                    <Border Style="{StaticResource Panel}" Padding="12" Width="290" PreviewKeyDown="OnOptionsKeyDown">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Text[Language], Mode=OneWay}" Style="{StaticResource SecondaryText}" Margin="0,0,0,5" />
+                            <ComboBox x:Name="LanguageSelector" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                      SelectedValue="{Binding PreferredLanguage, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[Language], Mode=OneWay}" />
+                            <TextBlock Text="{Binding Text[ExportFolder], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ExportFolderText" Text="{Binding ExportFolderLabel}" ToolTip="{Binding ExportFolderLabel}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="49"
+                                           AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="ChangeExportFolderButton" Grid.Column="1" Content="&#xF12B;" Click="OnChangeExportFolder"
+                                        Style="{StaticResource IconButton}" Margin="5,0,0,0" IsEnabled="{Binding CanEditSource}"
+                                        AutomationProperties.Name="{Binding Text[ChangeExportFolder], Mode=OneWay}" />
+                                <Button x:Name="ClearExportFolderButton" Grid.Column="2" Content="&#xE711;" Click="OnClearExportFolder"
+                                        Style="{StaticResource IconButton}" Margin="5,0,0,0" IsEnabled="{Binding CanEditSource}"
+                                        Visibility="{Binding HasExportFolder, Converter={StaticResource BoolVisibility}}"
+                                        AutomationProperties.Name="{Binding Text[ClearExportFolder], Mode=OneWay}" />
+                            </Grid>
+                            <TextBlock Text="{Binding ExportFolderWarning}" TextWrapping="Wrap" Foreground="{StaticResource ErrorBrush}" Margin="0,5,0,0"
+                                       AutomationProperties.LiveSetting="Polite">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                        <Style.Triggers><DataTrigger Binding="{Binding ExportFolderWarning}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal" Margin="-4,6,0,0">
+                                <Button Content="{Binding Text[EnterSourcePath], Mode=OneWay}" Click="OnChangeSource" IsEnabled="{Binding CanEditSource}"
+                                        Style="{StaticResource QuietButton}" />
+                                <Button x:Name="DiagnosticsButton" Content="{Binding Text[Diagnostics], Mode=OneWay}" Click="OnOpenDiagnostics"
+                                        Style="{StaticResource QuietButton}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Popup>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="240" MinWidth="200" MaxWidth="360" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" />
-                <ColumnDefinition Width="12" /><ColumnDefinition Width="350" MinWidth="280" MaxWidth="640" />
+                <ColumnDefinition x:Name="FiltersColumn" Width="0" MaxWidth="350" />
+                <ColumnDefinition x:Name="FiltersGutter" Width="0" />
+                <ColumnDefinition x:Name="FilesColumn" Width="*" />
+                <ColumnDefinition x:Name="PreviewGutter" Width="0" />
+                <ColumnDefinition x:Name="PreviewColumn" Width="0" MaxWidth="560" />
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource Card}" Padding="14">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel>
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Reset" Style="{StaticResource SubtleButton}" Command="{Binding ResetFiltersCommand}" Margin="0" />
-                            <TextBlock Text="Filter media" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock Text="Search" Style="{StaticResource FilterLabel}" />
-                        <TextBox x:Name="SearchBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged, Delay=200}" MinHeight="32" ToolTip="Search generated names, formats or cache keys (Ctrl+F)." />
-                        <TextBlock Text="Cache usage" Style="{StaticResource FilterLabel}" />
-                        <ComboBox ItemsSource="{Binding Usages}" SelectedItem="{Binding UsageFilter}"
-                                  ToolTip="Classify by Telegram cache markers. Hiding avatars and thumbnails keeps files with unknown usage." />
-                        <TextBlock Text="Media type" Style="{StaticResource FilterLabel}" />
-                        <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding KindFilter}" />
-                        <TextBlock Text="Verification" Style="{StaticResource FilterLabel}" />
-                        <ComboBox ItemsSource="{Binding States}" SelectedItem="{Binding StateFilter}" />
-                        <TextBlock Text="Known file size" Style="{StaticResource FilterLabel}" />
-                        <TextBox Text="{Binding MinimumSize, UpdateSourceTrigger=PropertyChanged, Delay=300}" ToolTip="Minimum size, such as 16KB. Leave empty for no limit." MinHeight="32" />
-                        <TextBlock Text="to" HorizontalAlignment="Center" Foreground="#94A3B8" Margin="0,2" />
-                        <TextBox Text="{Binding MaximumSize, UpdateSourceTrigger=PropertyChanged, Delay=300}" ToolTip="Maximum size, such as 100MB. Leave empty for no limit." MinHeight="32" />
-                        <TextBlock Text="Estimated cache date" Style="{StaticResource FilterLabel}" />
-                        <DatePicker SelectedDate="{Binding DateFrom}" ToolTip="Start date" MinHeight="30" />
-                        <TextBlock Text="to" HorizontalAlignment="Center" Foreground="#94A3B8" Margin="0,2" />
-                        <DatePicker SelectedDate="{Binding DateTo}" ToolTip="End date" MinHeight="30" />
-                        <TextBlock Text="{Binding FilterError}" Foreground="#B45309" TextWrapping="Wrap" Margin="0,10,0,0" FontSize="11" />
-                        <Border Background="#F2F7FC" CornerRadius="6" Padding="10" Margin="0,20,0,0">
-                            <TextBlock Text="Cache dates are estimates. A stream's original length and completeness may be unknown." Foreground="#64809B" FontSize="11" TextWrapping="Wrap" />
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
+            <Border Grid.RowSpan="2" Grid.ColumnSpan="5" IsHitTestVisible="False" Style="{StaticResource Panel}" />
+            <Border x:Name="WorkspaceNavigation" Grid.Column="2" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1"
+                    Margin="1,1,1,0" Padding="4,3" Visibility="Collapsed">
+                <UniformGrid Rows="1" Columns="2">
+                    <RadioButton x:Name="FilesTab" Content="{Binding Text[Files], Mode=OneWay}" GroupName="Workspace" Style="{StaticResource WorkspaceTab}"
+                                 Checked="OnWorkspaceTabChecked" Tag="&#xE8A5;" ContentTemplate="{StaticResource IconAndLabel}" />
+                    <RadioButton x:Name="PreviewTab" Content="{Binding Text[Preview], Mode=OneWay}" GroupName="Workspace" Style="{StaticResource WorkspaceTab}"
+                                 Checked="OnWorkspaceTabChecked" Tag="&#xE890;" ContentTemplate="{StaticResource IconAndLabel}" />
+                </UniformGrid>
             </Border>
-
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                          Background="#E3EAF2" ShowsPreview="True" ResizeBehavior="PreviousAndNext" ToolTip="Resize filters" />
-            <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch"
-                          Background="#E3EAF2" ShowsPreview="True" ResizeBehavior="PreviousAndNext" ToolTip="Resize preview" />
-
-            <Border Grid.Column="2" Style="{StaticResource Card}" ClipToBounds="True">
-                <Grid>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                    <Grid Margin="14,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{StaticResource QuietSurfaceBrush}" CornerRadius="8,0,0,8"
+                    Margin="1,1,5,1" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=FiltersPane}" />
+            <Border x:Name="FiltersPane" Grid.RowSpan="2" Padding="14,10,14,12"
+                    Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="{Binding Text[Reset], Mode=OneWay}" Style="{StaticResource QuietButton}"
+                                Command="{Binding ResetFiltersCommand}" IsEnabled="{Binding IsBrowsingResults}" />
+                        <TextBlock Text="{Binding Text[Filters], Mode=OneWay}" Style="{StaticResource SectionHeading}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
-                            <TextBlock Text="{Binding ResultsTitle}" FontSize="15" FontWeight="SemiBold" />
-                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                <Button Content="Check results" Command="{Binding SelectVisibleCommand}" Style="{StaticResource SubtleButton}" FontSize="12" />
-                                <Button Content="Clear selection" Command="{Binding ClearSelectionCommand}" Style="{StaticResource SubtleButton}" FontSize="12" />
+                            <TextBlock Text="{Binding Text[FilterReviewHint], Mode=OneWay}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"
+                                       Visibility="{Binding IsReviewingChecked, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,6" />
+                            <StackPanel IsEnabled="{Binding IsBrowsingResults}">
+                                <TextBlock x:Name="SearchLabel" Text="{Binding Text[SearchMedia], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="SearchBox" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged, Delay=200}"
+                                         AutomationProperties.Name="{Binding Text, ElementName=SearchLabel}" ToolTip="{Binding Text[SearchHint], Mode=OneWay}" />
+                                <TextBlock Text="{Binding Text[MediaCategories], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Text="{Binding Text[MediaCategoriesHint], Mode=OneWay}" Style="{StaticResource SecondaryText}"
+                                           TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <ItemsControl x:Name="CategoryFilters" ItemsSource="{Binding Categories}" IsEnabled="{Binding CanEditSource}"
+                                              AutomationProperties.Name="{Binding Text[MediaCategories], Mode=OneWay}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                      AutomationProperties.Name="{Binding Label}" Margin="0,0,12,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding Text[CacheStatus], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="CacheStateSelector" ItemsSource="{Binding States}" SelectedValuePath="Value"
+                                          SelectedValue="{Binding StateFilter, Mode=TwoWay}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditSource}"
+                                          AutomationProperties.Name="{Binding Text[CacheStatus], Mode=OneWay}" AutomationProperties.HelpText="{Binding CacheFilterHint}" />
+                                <TextBlock x:Name="CacheStatusHint" Text="{Binding CacheFilterHint}" Style="{StaticResource SecondaryText}"
+                                           TextWrapping="Wrap" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Text="{Binding Text[FileFormat], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="FormatSelector" ItemsSource="{Binding FormatOptions}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                          SelectedValue="{Binding FormatFilter, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[FileFormat], Mode=OneWay}" />
+                                <TextBlock Text="{Binding Text[CacheUsage], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="UsageSelector" ItemsSource="{Binding Usages}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                          SelectedValue="{Binding UsageFilter, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[CacheUsage], Mode=OneWay}" />
+                                <StackPanel x:Name="MessageTypeFields" Visibility="{Binding HasMessageTypeOptions, Converter={StaticResource BoolVisibility}}">
+                                    <TextBlock Text="{Binding Text[MessageType], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                    <ComboBox x:Name="MessageTypeSelector" ItemsSource="{Binding MessageTypeOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                              SelectedValue="{Binding MessageTypeFilter, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[MessageType], Mode=OneWay}" />
+                                </StackPanel>
+                                <Expander x:Name="AdvancedFilters" Header="{Binding SizeDateFiltersLabel}" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Text[MinimumSize], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox Text="{Binding MinimumSize, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                                                 AutomationProperties.Name="{Binding Text[MinimumSize], Mode=OneWay}" ToolTip="{Binding Text[MinimumSizeHint], Mode=OneWay}" />
+                                        <TextBlock Text="{Binding Text[MaximumSize], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox Text="{Binding MaximumSize, UpdateSourceTrigger=PropertyChanged, Delay=300}"
+                                                 AutomationProperties.Name="{Binding Text[MaximumSize], Mode=OneWay}" ToolTip="{Binding Text[MaximumSizeHint], Mode=OneWay}" />
+                                        <TextBlock Text="{Binding Text[CacheDateFrom], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                        <views:LocalizedDatePicker x:Name="CacheDateFrom" SelectedDate="{Binding DateFrom}" Placeholder="{Binding Text[SelectDate], Mode=OneWay}"
+                                                                   AutomationProperties.Name="{Binding Text[CacheDateFrom], Mode=OneWay}" MinHeight="30" />
+                                        <TextBlock Text="{Binding Text[CacheDateTo], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
+                                        <views:LocalizedDatePicker x:Name="CacheDateTo" SelectedDate="{Binding DateTo}" Placeholder="{Binding Text[SelectDate], Mode=OneWay}"
+                                                                   AutomationProperties.Name="{Binding Text[CacheDateTo], Mode=OneWay}" MinHeight="30" />
+                                    </StackPanel>
+                                </Expander>
+                                <TextBlock Text="{Binding FilterError}" TextWrapping="Wrap" Foreground="{StaticResource ErrorBrush}" Margin="0,6,0,0"
+                                           AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers><DataTrigger Binding="{Binding FilterError}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </StackPanel>
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" Width="190" VerticalAlignment="Top" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <GridSplitter x:Name="FiltersSplitter" Grid.RowSpan="2" Grid.Column="1" Width="8" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                          ShowsPreview="True" ResizeBehavior="PreviousAndNext" ToolTip="{Binding Text[ResizeSidebar], Mode=OneWay}" />
+            <GridSplitter x:Name="PreviewSplitter" Grid.Row="1" Grid.Column="3" Width="8" HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                          ShowsPreview="True" ResizeBehavior="PreviousAndNext" ToolTip="{Binding Text[ResizePreview], Mode=OneWay}" />
+
+            <Border x:Name="FilesPane" Grid.Row="1" Grid.Column="2" Margin="1" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <Grid x:Name="FilesHeader" Margin="14,9,14,6" Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel x:Name="ResultsHeading" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ResultsTitle}" Style="{StaticResource SectionHeading}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ResultsTitle}" />
+                            <TextBlock x:Name="ResultsCountText" Text="{Binding ResultsSummary}" Style="{StaticResource SecondaryText}"
+                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0" Width="152"
+                                  ItemsSource="{Binding Sorts}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                  SelectedValue="{Binding Sort, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[SortMedia], Mode=OneWay}" />
+                        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding CategorySummary}" Value="" />
+                                                <Condition Binding="{Binding CacheFilterLabel}" Value="" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+                            <TextBlock x:Name="ActiveCategoryText" Text="{Binding CategorySummary}" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                        <Style.Triggers><DataTrigger Binding="{Binding CategorySummary}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button x:Name="ClearCacheFilterButton" Content="{Binding CacheFilterLabel}" Command="{Binding ClearCacheFilterCommand}"
+                                    Click="OnClearCacheFilter" Tag="&#xE711;" ContentTemplate="{StaticResource IconAndLabel}" Padding="8,3" MinHeight="26"
+                                    ToolTip="{Binding Text[ClearCacheFilter], Mode=OneWay}" AutomationProperties.Name="{Binding Text[ClearCacheFilter], Mode=OneWay}"
+                                    AutomationProperties.HelpText="{Binding CacheFilterLabel}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                                        <Setter Property="Background" Value="{StaticResource AccentTintBrush}" />
+                                        <Style.Triggers><DataTrigger Binding="{Binding CacheFilterLabel}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </WrapPanel>
                     </Grid>
+                    <!-- Keep row layout within the viewport. Decoded thumbnails have their own bounded cache. -->
                     <DataGrid Grid.Row="1" x:Name="MediaGrid" ItemsSource="{Binding ItemsView}" SelectedItem="{Binding CurrentItem, Mode=TwoWay}"
-                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
-                              CanUserSortColumns="False" CanUserReorderColumns="False" SelectionMode="Single" SelectionUnit="FullRow"
-                              RowHeight="82" HeadersVisibility="Column" RowHeaderWidth="0" GridLinesVisibility="Horizontal"
-                              HorizontalGridLinesBrush="#EDF1F6" BorderThickness="0" Background="White" AlternatingRowBackground="#FCFDFF"
+                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" PreviewKeyDown="OnMediaGridKeyDown"
+                              CanUserSortColumns="False" CanUserReorderColumns="False" SelectionMode="Single" SelectionUnit="FullRow" IsSynchronizedWithCurrentItem="False"
+                              RowHeight="65" HeadersVisibility="Column" RowHeaderWidth="0" GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="{StaticResource DividerBrush}" BorderThickness="0" Background="Transparent"
+                              AlternatingRowBackground="{StaticResource AlternatingRowBrush}" AutomationProperties.Name="{Binding Text[MediaResults], Mode=OneWay}"
                               EnableRowVirtualization="True" EnableColumnVirtualization="True"
                               VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                              ScrollViewer.CanContentScroll="True">
+                              VirtualizingPanel.CacheLength="0" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+                        <DataGrid.Style>
+                            <Style TargetType="DataGrid">
+                                <Style.Triggers><DataTrigger Binding="{Binding VisibleCount}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                            </Style>
+                        </DataGrid.Style>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="40">
+                            <DataGridTemplateColumn Width="36" MinWidth="32" HeaderStyle="{StaticResource SelectionColumnHeader}"
+                                                    CellStyle="{StaticResource SelectionMarkerCell}">
+                                <DataGridTemplateColumn.Header>
+                                    <views:SelectAllCheckBox x:Name="SelectVisibleCheckBox" Style="{StaticResource {x:Type CheckBox}}" Padding="0"
+                                              IsChecked="{Binding DataContext.VisibleSelection, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              IsEnabled="{Binding DataContext.CanToggleVisibleSelection, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                              ToolTip="{Binding DataContext.VisibleSelectionLabel, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                              AutomationProperties.Name="{Binding DataContext.VisibleSelectionLabel, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                              Click="OnSelectVisible" />
+                                </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                     <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding CheckAutomationName}"
                                               IsEnabled="{Binding DataContext.CanEditSource, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 </DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Preview" Width="74">
+                            <DataGridTemplateColumn Width="*" MinWidth="180">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.Text[File], RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />
+                                </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <Border Width="60" Height="60" Background="#EEF3F9" CornerRadius="6" Loaded="OnMediaRowLoaded" Unloaded="OnMediaRowUnloaded" DataContextChanged="OnMediaRowContextChanged" ClipToBounds="True">
-                                        <Grid>
-                                            <TextBlock Text="{Binding Icon}" Foreground="#8DA5BC" FontSize="21" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <TextBlock.Style><Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers><DataTrigger Binding="{Binding Thumbnail}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
-                                                </Style></TextBlock.Style>
-                                            </TextBlock>
-                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                                        </Grid>
-                                    </Border>
+                                    <DockPanel VerticalAlignment="Center" Margin="4,0">
+                                        <Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Width="54" Height="54" Padding="0" Margin="0,0,9,0"
+                                                Click="OnPreviewRow" AutomationProperties.Name="{Binding OpenPreviewLabel}" ToolTip="{Binding OpenPreviewLabel}"
+                                                Loaded="OnMediaRowLoaded" Unloaded="OnMediaRowUnloaded" IsVisibleChanged="OnMediaRowVisibilityChanged"
+                                                DataContextChanged="OnMediaRowContextChanged">
+                                            <Border Width="50" Height="50" Background="{StaticResource HoverBrush}" CornerRadius="6" ClipToBounds="True">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource SecondaryInkBrush}" FontSize="20"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers><DataTrigger Binding="{Binding Thumbnail}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                                                </Grid>
+                                            </Border>
+                                        </Button>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                            <DockPanel LastChildFill="False" Margin="0,3,0,0">
+                                                <TextBlock Text="{Binding BrowseTitle}" Style="{StaticResource SecondaryText}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding UsageDescription}" VerticalAlignment="Center" />
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource GapBadge}" Margin="6,0,0,0" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </DockPanel>
                                 </DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Media" Width="*" MinWidth="105">
+                            <DataGridTemplateColumn Width="86" MinWidth="73" HeaderStyle="{StaticResource SizeColumnHeader}">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.Text[KnownSize], RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />
+                                </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <StackPanel VerticalAlignment="Center" Margin="6,0">
-                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Usage}" Foreground="#537D98" FontSize="11" Margin="0,4,0,0" ToolTip="{Binding UsageDescription}" />
-                                        <TextBlock Text="{Binding Source}" Foreground="#8A9AAF" FontSize="10" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Size" Width="88">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <TextBlock Text="{Binding Size}" VerticalAlignment="Center" Margin="6,0" Foreground="#53667E" />
-                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="State" Width="136">
-                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
-                                    <Border Background="#EFF6FA" CornerRadius="5" Padding="7,4" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding State}" FontSize="11" Foreground="#537D98" />
-                                    </Border>
+                                    <TextBlock Text="{Binding Size}" Style="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="4,0,10,0"
+                                               TextAlignment="Right" TextTrimming="CharacterEllipsis" />
                                 </DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Grid.Row="1" Text="{Binding EmptyMessage}" Foreground="#94A3B8" TextWrapping="Wrap"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="280" TextAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock.Style><Style TargetType="TextBlock">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers><DataTrigger Binding="{Binding VisibleCount}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
-                        </Style></TextBlock.Style>
-                    </TextBlock>
+                    <Border Grid.Row="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers><DataTrigger Binding="{Binding VisibleCount}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding EmptyMessage}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
+                                   FontSize="15" MaxWidth="360" TextWrapping="Wrap" TextAlignment="Center" />
+                    </Border>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="4" Style="{StaticResource Card}" Padding="16" SizeChanged="OnPreviewPaneSizeChanged">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Border x:Name="PreviewPane" Grid.Row="1" Grid.Column="4" Padding="14,12" SizeChanged="OnPreviewLayoutChanged">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <StackPanel>
-                        <TextBlock Text="{Binding CurrentItem.Name, TargetNullValue=Media preview}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="Source message not linked · Saving restrictions unknown" Foreground="#8A9BAE" FontSize="10" Margin="0,5,0,0"
-                                   Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}" />
-                        <TextBlock Text="{Binding CurrentItem.UsageDescription}" Foreground="#647D94" FontSize="11" Margin="0,9,0,0" TextWrapping="Wrap"
-                                   Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}" />
-                        <Border x:Name="PreviewSurface" Height="250" Background="#F3F6FA" CornerRadius="8" Margin="0,13,0,12" ClipToBounds="True">
-                            <Grid>
-                                <TextBlock Text="Select an item to preview" Foreground="#9AAFC3" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasCurrentItem}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                    </Style.Triggers></Style></TextBlock.Style>
-                                </TextBlock>
-                                <Image Source="{Binding PreviewImage}" Stretch="Uniform" Margin="8" />
-                                <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Close" Stretch="Uniform"
-                                              MediaFailed="OnMediaFailed" MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded"
-                                              Visibility="{Binding HasMediaPreview, Converter={StaticResource BoolVisibility}}" />
-                            </Grid>
-                        </Border>
-                        <StackPanel Visibility="{Binding HasMediaPreview, Converter={StaticResource BoolVisibility}}">
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="Play" Click="OnPlay" /><Button Content="Pause" Click="OnPause" />
-                                <Button Content="Open externally" Click="OnOpenPreview" Style="{StaticResource SubtleButton}" />
-                            </StackPanel>
-                            <Slider x:Name="Seek" Minimum="0" Maximum="1" ValueChanged="OnSeek" Margin="0,6,0,4" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding PreviewMessage}" Foreground="#718096" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,16" />
-                        <Border Background="#F8FAFC" CornerRadius="7" Padding="12" Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}">
-                            <TextBlock Text="{Binding CurrentDetails}" TextWrapping="Wrap" LineHeight="26" Foreground="#597087" FontSize="12" />
-                        </Border>
+                        <TextBlock Text="{Binding PreviewTitle}"
+                                   Style="{StaticResource SectionHeading}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentItem.Name}" />
+                        <WrapPanel Margin="0,5,0,0" Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}">
+                            <TextBlock Style="{StaticResource SecondaryText}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <Run Text="{Binding CurrentItem.Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CurrentItem.PreviewSize, Mode=OneWay}" />
+                            </TextBlock>
+                            <CheckBox x:Name="PreviewCheckBox" IsChecked="{Binding CurrentItem.IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanEditSource}"
+                                      AutomationProperties.Name="{Binding Text[CheckPreviewAutomation], Mode=OneWay}">
+                                <CheckBox.Style>
+                                    <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                        <Setter Property="Content" Value="{Binding Text[CheckForExport], Mode=OneWay}" />
+                                        <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="{Binding Text[CheckedForExport], Mode=OneWay}" /></Trigger></Style.Triggers>
+                                    </Style>
+                                </CheckBox.Style>
+                            </CheckBox>
+                        </WrapPanel>
                     </StackPanel>
-                </ScrollViewer>
+                    <StackPanel Grid.Row="1">
+                        <TextBlock x:Name="PreviewCompletenessWarning" Margin="0,7,0,0" Padding="8,5" TextWrapping="Wrap"
+                                   Visibility="{Binding CurrentItem.Item.IsStream, Converter={StaticResource BoolVisibility}, FallbackValue=Collapsed}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                    <Setter Property="Text" Value="{Binding CurrentItem.StreamStatus}" />
+                                    <Setter Property="Background" Value="{StaticResource QuietSurfaceBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentItem.HasGaps}" Value="True">
+                                            <Setter Property="Text" Value="{Binding Text[StreamGapsWarning], Mode=OneWay}" />
+                                            <Setter Property="Foreground" Value="{StaticResource GapBrush}" />
+                                            <Setter Property="Background" Value="{StaticResource GapSurfaceBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Button x:Name="AnimationButton" Command="{Binding ToggleAnimationCommand}" HorizontalAlignment="Left"
+                                AutomationProperties.Name="{Binding AnimationActionLabel}" Visibility="{Binding CanPlayAnimation, Converter={StaticResource BoolVisibility}}"
+                                Margin="0,6,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                    <Setter Property="Content" Value="&#xE768;" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsAnimationPlaying}" Value="True"><Setter Property="Content" Value="&#xE769;" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <DockPanel Visibility="{Binding HasMediaPreview, Converter={StaticResource BoolVisibility}}" Margin="0,6,0,0">
+                            <ToggleButton x:Name="PlayButton" DockPanel.Dock="Left" Checked="OnPlaybackToggled" Unchecked="OnPlaybackToggled"
+                                          IsEnabled="False" Margin="0,0,8,0">
+                                <ToggleButton.Style>
+                                    <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggleButton}">
+                                        <Setter Property="Content" Value="&#xE768;" />
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Text[Play], Mode=OneWay}" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter Property="Content" Value="&#xE769;" />
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Text[Pause], Mode=OneWay}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ToggleButton.Style>
+                            </ToggleButton>
+                            <Button x:Name="OpenExternallyButton" DockPanel.Dock="Right" Content="&#xE8A7;" Click="OnOpenPreview"
+                                    Style="{StaticResource IconButton}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Text[OpenExternally], Mode=OneWay}" />
+                            <Slider x:Name="Seek" Minimum="0" Maximum="1" ValueChanged="OnSeek" VerticalAlignment="Center" IsEnabled="False"
+                                    AutomationProperties.Name="{Binding Text[PlaybackPosition], Mode=OneWay}" />
+                        </DockPanel>
+                    </StackPanel>
+                    <ScrollViewer x:Name="PreviewContent" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="OnPreviewLayoutChanged">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="PreviewFactsColumn" Width="0" /></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <Border x:Name="PreviewSurface" Height="230" CornerRadius="8" Margin="0,9,0,6" ClipToBounds="True">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{StaticResource QuietSurfaceBrush}" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+                                            <Setter Property="BorderThickness" Value="1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasCurrentItem}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource PreviewMatteBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12">
+                                            <StackPanel.Style>
+                                                <Style TargetType="StackPanel">
+                                                    <Style.Triggers><DataTrigger Binding="{Binding HasCurrentItem}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </StackPanel.Style>
+                                            <Path Width="27" Height="22" HorizontalAlignment="Center" Stretch="Uniform"
+                                                  Stroke="{StaticResource SecondaryInkBrush}" StrokeThickness="1.5" StrokeLineJoin="Round"
+                                                  Data="M2,3 H24 V20 H2 Z M2,16 L8,10 12,14 16,10 24,18" />
+                                            <TextBlock Text="{Binding Text[SelectFileToPreview], Mode=OneWay}" Style="{StaticResource SecondaryText}"
+                                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" />
+                                        </StackPanel>
+                                        <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Close" Stretch="Uniform"
+                                                      MediaFailed="OnMediaFailed" MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded"
+                                                      Visibility="{Binding HasMediaPreview, Converter={StaticResource BoolVisibility}}" />
+                                        <Grid x:Name="PreviewArtwork" IsHitTestVisible="False">
+                                            <Image Source="{Binding PreviewImage}" Stretch="Uniform" Margin="7" />
+                                            <Border Style="{StaticResource Panel}" Padding="6,3" Margin="8" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                    Visibility="{Binding HasCachedVideoThumbnail, Converter={StaticResource BoolVisibility}}">
+                                                <TextBlock x:Name="CachedVideoThumbnailLabel" Text="{Binding Text[CachedVideoThumbnail], Mode=OneWay}" Style="{StaticResource SecondaryText}" />
+                                            </Border>
+                                        </Grid>
+                                        <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320" Padding="12,9"
+                                                Margin="12" IsHitTestVisible="False">
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Panel}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsVideoPreview}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                        <DataTrigger Binding="{Binding PreviewMessage}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding HasCachedVideoThumbnail}" Value="True" />
+                                                                <Condition Binding="{Binding IsVisible, ElementName=PreviewArtwork}" Value="True" />
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock x:Name="VideoPreviewStatus" Text="{Binding PreviewMessage}" Style="{StaticResource SecondaryText}"
+                                                       TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="PreviewMessageText" Text="{Binding PreviewMessage}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                           AutomationProperties.LiveSetting="Polite">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsVideoPreview}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasCachedVideoThumbnail}" Value="True" />
+                                                        <Condition Binding="{Binding IsVisible, ElementName=PreviewArtwork}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </MultiDataTrigger>
+                                                <DataTrigger Binding="{Binding PreviewMessage}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel x:Name="PreviewFacts" Grid.Row="1">
+                                <Expander x:Name="PreviewDetails" Header="{Binding Text[FileDetails], Mode=OneWay}" Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}">
+                                    <StackPanel Background="{StaticResource QuietSurfaceBrush}" Margin="0,4,0,0">
+                                        <Border x:Name="CoveragePanel" Padding="8" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1"
+                                                Visibility="{Binding CurrentItem.Item.IsStream, Converter={StaticResource BoolVisibility}, FallbackValue=Collapsed}">
+                                            <StackPanel>
+                                                <DockPanel Visibility="{Binding CurrentItem.HasGaps, Converter={StaticResource BoolVisibility}}">
+                                                    <TextBlock x:Name="CoveragePercentText" DockPanel.Dock="Right" Text="{Binding CurrentItem.KnownSpanPercent}"
+                                                               FontWeight="SemiBold" Margin="8,0,0,0" />
+                                                    <TextBlock Text="{Binding Text[KnownSpanTitle], Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                </DockPanel>
+                                                <ProgressBar Height="8" Maximum="100" Value="{Binding CurrentItem.KnownSpanCoverage, Mode=OneWay}" BorderThickness="0"
+                                                             Visibility="{Binding CurrentItem.HasGaps, Converter={StaticResource BoolVisibility}}"
+                                                             Foreground="{StaticResource AccentBrush}" Background="{StaticResource GapRemainderBrush}" Margin="0,6,0,5"
+                                                             AutomationProperties.Name="{Binding Text[KnownSpanAutomation], Mode=OneWay}" />
+                                                <TextBlock Text="{Binding CurrentItem.KnownSpanText}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding CurrentItem.StreamLengthNote}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="{Binding CurrentItem.UsageDescription}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Padding="8,8,8,6" />
+                                        <TextBlock Text="{Binding CurrentItem.State}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Padding="8,0,8,5" />
+                                        <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Padding="8,0,8,5">
+                                            <Run Text="{Binding Text[EstimatedCacheDatePrefix], Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding CurrentItem.DateLabel, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Padding="8,0,8,5">
+                                            <Run Text="{Binding Text[SourcePrefix], Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{Binding CurrentItem.Source, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Text[SavingRestrictionsUnknown], Mode=OneWay}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Padding="8,0,8,8" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
 
-        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,12">
+        <Border x:Name="ExportPanel" Grid.Row="2" Margin="0,10,0,0" Padding="12,8">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Panel}">
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding HasCatalog}" Value="False" />
+                                <Condition Binding="{Binding FooterStatus}" Value="" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="{Binding SelectionSummary}" ToolTip="{Binding SelectionSummary}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="15" />
-                    <TextBlock Text="Each export creates a new folder. The data source stays read-only." Foreground="#8293A7" FontSize="11" Margin="0,5,0,0" />
-                </StackPanel>
+                <WrapPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock x:Name="FooterSelectionText" Text="{Binding SelectionSummary}" ToolTip="{Binding SelectionSummary}"
+                               FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0"
+                               Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}" />
+                    <DockPanel VerticalAlignment="Center">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers><DataTrigger Binding="{Binding LastOutput}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button x:Name="OpenOutputButton" Content="&#xF12B;" Command="{Binding OpenOutputCommand}" Style="{StaticResource IconButton}"
+                                    ToolTip="{Binding Text[OpenExportFolder], Mode=OneWay}" AutomationProperties.Name="{Binding Text[OpenExportFolder], Mode=OneWay}"
+                                    AutomationProperties.HelpText="{Binding LastOutput}" />
+                            <Button x:Name="SkippedReportButton" Content="&#xE9F9;" Command="{Binding OpenSkippedCommand}" Style="{StaticResource IconButton}"
+                                    ToolTip="{Binding Text[ViewSkippedFiles], Mode=OneWay}" AutomationProperties.Name="{Binding Text[ViewSkippedFiles], Mode=OneWay}"
+                                    Margin="6,0,0,0" Visibility="{Binding HasSkippedReport, Converter={StaticResource BoolVisibility}}" />
+                        </StackPanel>
+                        <TextBlock x:Name="FooterStatusText" Text="{Binding FooterStatus}" ToolTip="{Binding FooterStatus}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding FooterStatus}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DockPanel>
+                </WrapPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Cancel" Command="{Binding CancelCommand}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" />
-                    <Button Content="Open export folder" Command="{Binding OpenOutputCommand}" />
-                    <Button x:Name="ExportCheckedButton" Content="Export checked..." Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}" Margin="0" />
+                    <Button x:Name="ReviewCheckedButton" Content="{Binding ReviewCheckedLabel}" Command="{Binding ReviewCheckedCommand}"
+                            Click="OnReviewChecked" Margin="0,0,6,0" ContentTemplate="{StaticResource IconAndLabel}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource OutlinedButton}">
+                                <Setter Property="Tag" Value="&#xE9D5;" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsReviewingChecked}" Value="True"><Setter Property="Tag" Value="&#xE72B;" /></DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding SelectedCount}" Value="0" />
+                                            <Condition Binding="{Binding IsReviewingChecked}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Content="{Binding Text[Cancel], Mode=OneWay}" Command="{Binding CancelCommand}" Margin="0,0,6,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" />
+                    <Button x:Name="ExportCheckedButton" Content="{Binding ExportActionLabel}" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}"
+                            ContentTemplate="{StaticResource IconAndLabel}" Tag="&#xE896;" ToolTip="{Binding ExportActionHint}" AutomationProperties.HelpText="{Binding ExportActionHint}"
+                            Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
-                    <ProgressBar Height="3" Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}" BorderThickness="0" Background="#ECF1F7" Foreground="#2AABEE" />
-                    <TextBlock Text="{Binding Status}" Foreground="#6D8096" FontSize="11" Margin="0,7,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+                    <TextBlock x:Name="SelectionWarningText" Text="{Binding SelectionWarning}" Foreground="{StaticResource GapBrush}" TextWrapping="Wrap"
+                               Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectionWarning}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ProgressBar x:Name="FooterProgressBar" Height="4" Maximum="100" Value="{Binding Progress, Mode=OneWay}" BorderThickness="0"
+                                 Background="{StaticResource DividerBrush}" Foreground="{StaticResource AccentBrush}" Margin="0,5,0,0"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" AutomationProperties.Name="{Binding Text[OperationProgress], Mode=OneWay}">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar">
+                                <Style.Triggers><Trigger Property="Value" Value="0"><Setter Property="IsIndeterminate" Value="True" /></Trigger></Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
                 </StackPanel>
             </Grid>
         </Border>
-        <Expander Grid.Row="4" Header="Activity log" Margin="2,9,0,0" Foreground="#7B8DA2" FontSize="11">
-            <ListBox ItemsSource="{Binding Log}" MaxHeight="120" BorderThickness="0" Background="Transparent" FontFamily="Consolas" FontSize="11" />
-        </Expander>
+        <Popup x:Name="DiagnosticsPopup" Placement="Bottom"
+               DataContext="{Binding DataContext, ElementName=OptionsButton}" StaysOpen="False" AllowsTransparency="True"
+               Opened="OnDiagnosticsOpened">
+            <Border Width="440" Margin="2" Padding="12" Style="{StaticResource Panel}" PreviewKeyDown="OnDiagnosticsKeyDown">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <Button x:Name="CloseDiagnosticsButton" DockPanel.Dock="Right" Content="{Binding Text[Close], Mode=OneWay}"
+                                Style="{StaticResource QuietButton}" Click="OnCloseDiagnostics" />
+                        <TextBlock Text="{Binding Text[Diagnostics], Mode=OneWay}" Style="{StaticResource SectionHeading}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="270">
+                        <StackPanel>
+                            <TextBlock x:Name="DiagnosticsSourceError" Style="{StaticResource SourceErrorMessage}" Margin="0,0,0,8" />
+                            <StackPanel Margin="0,0,0,10" Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}">
+                                <TextBlock Text="{Binding Text[ScanDetails], Mode=OneWay}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding ScanDetails}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Text[ActivityLog], Mode=OneWay}" FontWeight="SemiBold" />
+                            <ListBox ItemsSource="{Binding Log}" MaxHeight="150" Margin="0,4,0,0" BorderBrush="{StaticResource DividerBrush}" FontFamily="Consolas" FontSize="12" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Popup>
     </Grid>
 </Window>

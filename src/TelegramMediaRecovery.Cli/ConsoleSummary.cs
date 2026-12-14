@@ -6,39 +6,40 @@ namespace TelegramMediaRecovery.Cli;
 public static class ConsoleSummary
 {
     /// <summary>Writes the summary.</summary>
-    public static void Print(ExtractionReport report, SystemConsole console)
+    public static void Print(ExtractionReport report, SystemConsole console, string? source = null)
     {
+        var text = console.Text;
         console.Out(new string('=', 68));
-        console.Out("Summary");
+        console.Out(text["CliSummary"]);
         console.Out(new string('=', 68));
-        console.Out($"  tdata              : {report.OutputDirectory}");
-        console.Out($"  databases          : {report.Databases.Count}");
-        console.Out($"  binlog entries     : {report.Counters.EntriesSeen}");
-        console.Out($"  files written      : {report.Counters.FilesWritten}");
-        console.Out($"  bytes written      : {Format.Bytes(report.Counters.BytesWritten)}");
-        console.Out($"  duplicates skipped : {report.Counters.Duplicates}");
-        console.Out($"  orphan candidates  : {report.Counters.OrphanCandidates}");
-        console.Out($"  skipped            : {report.Counters.SkippedTotal} (detailed in skipped.csv)");
-        console.Out($"  duration           : {report.Duration.TotalSeconds:0.0}s");
+        if (source is not null) { console.Out(text.Format("CliSummarySource", source)); }
+        var runCounts = report.RunCounts;
+        console.Out(text.Format("CliSummaryDatabases", runCounts.Databases));
+        if (runCounts.BinlogEntries is { } entries) { console.Out(text.Format("CliSummaryEntries", entries)); }
+        console.Out(text.Format("CliSummaryFiles", report.Counters.FilesWritten));
+        console.Out(text.Format("CliSummaryBytes", Format.Bytes(report.Counters.BytesWritten)));
+        console.Out(text.Format("CliSummaryDuplicates", report.Counters.Duplicates));
+        console.Out(text.Format("CliSummaryOrphans", report.Counters.OrphanCandidates));
+        console.Out(text.Format("CliSummarySkipped", report.Counters.SkippedTotal));
+        console.Out(text.Format("CliSummaryDuration", report.Duration.TotalSeconds));
 
-        if (report.ByCategory.Count > 0)
+        if (report.Items.Count > 0)
         {
             console.Out(string.Empty);
-            console.Out("  by category:");
-            foreach (var (kind, count) in report.ByCategory.OrderByDescending(static p => p.Value))
+            console.Out(text["CliSummaryCategories"]);
+            foreach (var (kind, total) in report.CategoryTotals.OrderByDescending(static pair => pair.Value.Count))
             {
-                var bytes = report.BytesByCategory[kind];
-                console.Out($"      {kind,-12} {count,7} files  {Format.Bytes(bytes),12}");
+                console.Out(text.Format("CliSummaryCategory", text["Category" + kind], total.Count, Format.Bytes(total.Bytes)));
             }
         }
 
         if (report.Counters.SkippedTotal > 0)
         {
             console.Out(string.Empty);
-            console.Out("  skipped reasons:");
+            console.Out(text["CliSummarySkipReasons"]);
             foreach (var (reason, count) in report.Counters.Skipped.OrderByDescending(static p => p.Value))
             {
-                console.Out($"      {reason,-32} {count,8}");
+                console.Out(text.Format("CliSummarySkipReason", text["CliSkip" + reason], count));
             }
         }
 
@@ -46,7 +47,7 @@ public static class ConsoleSummary
         if (warnings.Count > 0)
         {
             console.Out(string.Empty);
-            console.Out("  warnings:");
+            console.Out(text["CliSummaryWarnings"]);
             foreach (var warning in warnings)
             {
                 console.Out($"      {warning}");
@@ -54,6 +55,6 @@ public static class ConsoleSummary
         }
 
         console.Out(string.Empty);
-        console.Out($"  output folder      : {report.OutputDirectory}");
+        console.Out(text.Format("CliSummaryOutput", report.OutputDirectory));
     }
 }

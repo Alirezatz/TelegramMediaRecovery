@@ -1,4 +1,5 @@
 using System.Globalization;
+using TelegramMediaRecovery.Core.Cache;
 using TelegramMediaRecovery.Core.Media;
 
 namespace TelegramMediaRecovery.Core.Extraction;
@@ -44,7 +45,7 @@ public sealed class OutputNamer(string outputRoot)
     /// combination. Thread safe.
     /// </summary>
     /// <param name="partial">
-    /// When true the extension gets a <c>.partial</c> infix so incomplete
+    /// When true the extension gets a <c>.partial</c> suffix so incomplete
     /// streamed files are obvious on disk.
     /// </param>
     public string NextPath(
@@ -68,8 +69,8 @@ public sealed class OutputNamer(string outputRoot)
         }
 
         var suffix = partial ? $"{extension}.partial" : extension;
-        var stamp = datedFileNames
-            ? date.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "_"
+        var stamp = datedFileNames && CacheDates.Known(date) is { } known
+            ? known.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "_"
             : string.Empty;
 
         var name = $"{stamp}{sequence:D6}.{suffix}";
