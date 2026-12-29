@@ -34,6 +34,7 @@ internal sealed class MediaList
     public long SelectedBytes { get; private set; }
     public int SelectedWithGaps { get; private set; }
     public int HiddenCount => IsReviewing ? 0 : _hiddenCount;
+    public bool FiltersExport => _filter.SkipPartialFiles;
     public bool? VisibleSelection
     {
         get

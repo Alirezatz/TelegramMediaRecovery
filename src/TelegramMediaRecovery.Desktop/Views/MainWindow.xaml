@@ -259,6 +259,7 @@
                             <TextBlock Text="{Binding Text[Language], Mode=OneWay}" Style="{StaticResource SecondaryText}" Margin="0,0,0,5" />
                             <ComboBox x:Name="LanguageSelector" ItemsSource="{Binding Languages}" DisplayMemberPath="Label" SelectedValuePath="Value"
                                       SelectedValue="{Binding PreferredLanguage, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[Language], Mode=OneWay}" />
+                            <CheckBox x:Name="CompactRowsCheck" Content="{Binding Text[CompactRows], Mode=OneWay}" Margin="0,9,0,0" />
                             <TextBlock Text="{Binding Text[ExportFolder], Mode=OneWay}" Style="{StaticResource FieldLabel}" />
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -317,13 +318,12 @@
             </Border>
             <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{StaticResource QuietSurfaceBrush}" CornerRadius="8,0,0,8"
                     Margin="1,1,5,1" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=FiltersPane}" />
-            <Border x:Name="FiltersPane" Grid.RowSpan="2" Padding="14,10,14,12"
-                    Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}">
+            <Border x:Name="FiltersPane" Grid.RowSpan="2" Padding="14,10,14,12" Visibility="Collapsed">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <Button DockPanel.Dock="Right" Content="{Binding Text[Reset], Mode=OneWay}" Style="{StaticResource QuietButton}"
                                 Command="{Binding ResetFiltersCommand}" IsEnabled="{Binding IsBrowsingResults}" />
-                        <TextBlock Text="{Binding Text[Filters], Mode=OneWay}" Style="{StaticResource SectionHeading}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding FiltersTitle}" Style="{StaticResource SectionHeading}" VerticalAlignment="Center" />
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
@@ -413,28 +413,21 @@
                         <ComboBox Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0" Width="152"
                                   ItemsSource="{Binding Sorts}" DisplayMemberPath="Label" SelectedValuePath="Value"
                                   SelectedValue="{Binding Sort, Mode=TwoWay}" AutomationProperties.Name="{Binding Text[SortMedia], Mode=OneWay}" />
-                        <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
-                            <WrapPanel.Style>
-                                <Style TargetType="WrapPanel">
+                        <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,4,0,0">
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
                                     <Style.Triggers>
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding CategorySummary}" Value="" />
+                                                <Condition Binding="{Binding FilterSummary}" Value="" />
                                                 <Condition Binding="{Binding CacheFilterLabel}" Value="" />
                                             </MultiDataTrigger.Conditions>
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </MultiDataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </WrapPanel.Style>
-                            <TextBlock x:Name="ActiveCategoryText" Text="{Binding CategorySummary}" Margin="0,0,8,0" VerticalAlignment="Center">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
-                                        <Style.Triggers><DataTrigger Binding="{Binding CategorySummary}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Button x:Name="ClearCacheFilterButton" Content="{Binding CacheFilterLabel}" Command="{Binding ClearCacheFilterCommand}"
+                            </DockPanel.Style>
+                            <Button x:Name="ClearCacheFilterButton" Content="{Binding CacheFilterLabel}" Command="{Binding ClearCacheFilterCommand}" Margin="0,0,8,0"
                                     Click="OnClearCacheFilter" Tag="&#xE711;" ContentTemplate="{StaticResource IconAndLabel}" Padding="8,3" MinHeight="26"
                                     ToolTip="{Binding Text[ClearCacheFilter], Mode=OneWay}" AutomationProperties.Name="{Binding Text[ClearCacheFilter], Mode=OneWay}"
                                     AutomationProperties.HelpText="{Binding CacheFilterLabel}">
@@ -445,7 +438,10 @@
                                     </Style>
                                 </Button.Style>
                             </Button>
-                        </WrapPanel>
+                            <TextBlock x:Name="ActiveFiltersText" Text="{Binding FilterSummary}" ToolTip="{Binding FilterSummary}"
+                                       Style="{StaticResource SecondaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       AutomationProperties.LiveSetting="Polite" />
+                        </DockPanel>
                     </Grid>
                     <!-- Keep row layout within the viewport. Decoded thumbnails have their own bounded cache. -->
                     <DataGrid Grid.Row="1" x:Name="MediaGrid" ItemsSource="{Binding ItemsView}" SelectedItem="{Binding CurrentItem, Mode=TwoWay}"
@@ -485,11 +481,12 @@
                                 </DataGridTemplateColumn.Header>
                                 <DataGridTemplateColumn.CellTemplate><DataTemplate>
                                     <DockPanel VerticalAlignment="Center" Margin="4,0">
-                                        <Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Width="54" Height="54" Padding="0" Margin="0,0,9,0"
+                                        <Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Padding="1" Margin="0,0,9,0"
                                                 Click="OnPreviewRow" AutomationProperties.Name="{Binding OpenPreviewLabel}" ToolTip="{Binding OpenPreviewLabel}"
                                                 Loaded="OnMediaRowLoaded" Unloaded="OnMediaRowUnloaded" IsVisibleChanged="OnMediaRowVisibilityChanged"
                                                 DataContextChanged="OnMediaRowContextChanged">
-                                            <Border Width="50" Height="50" Background="{StaticResource HoverBrush}" CornerRadius="6" ClipToBounds="True">
+                                            <Border Width="{DynamicResource ThumbnailEdge}" Height="{DynamicResource ThumbnailEdge}"
+                                                    Background="{StaticResource HoverBrush}" CornerRadius="6" ClipToBounds="True">
                                                 <Grid>
                                                     <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource SecondaryInkBrush}" FontSize="20"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -515,6 +512,15 @@
                                     </DockPanel>
                                 </DataTemplate></DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn x:Name="CacheDateColumn" Width="146" Visibility="Collapsed">
+                                <DataGridTemplateColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.Text[CacheDateColumn], RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />
+                                </DataGridTemplateColumn.Header>
+                                <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                    <TextBlock Text="{Binding DateLabel}" Style="{StaticResource SecondaryText}" VerticalAlignment="Center"
+                                               Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Width="86" MinWidth="73" HeaderStyle="{StaticResource SizeColumnHeader}">
                                 <DataGridTemplateColumn.Header>
                                     <TextBlock Text="{Binding DataContext.Text[KnownSize], RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />
@@ -533,8 +539,22 @@
                                 <Style.Triggers><DataTrigger Binding="{Binding VisibleCount}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <TextBlock Text="{Binding EmptyMessage}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
-                                   FontSize="15" MaxWidth="360" TextWrapping="Wrap" TextAlignment="Center" />
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" MaxWidth="480">
+                            <StackPanel x:Name="WelcomeHeader">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasCatalog}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Image x:Name="WelcomeIcon" Width="72" Height="72" Margin="0,0,0,14" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Text="{Binding Text[AppTitle], Mode=OneWay}" FontSize="23" FontWeight="SemiBold" TextAlignment="Center" Margin="0,0,0,8" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding EmptyMessage}" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" />
+                            <TextBlock Text="{Binding Text[LocalScanNote], Mode=OneWay}" Style="{StaticResource SecondaryText}"
+                                       Margin="0,8,0,0" TextWrapping="Wrap" TextAlignment="Center" Visibility="{Binding Visibility, ElementName=WelcomeHeader}" />
+                        </StackPanel>
                     </Border>
                 </Grid>
             </Border>
@@ -542,24 +562,41 @@
             <Border x:Name="PreviewPane" Grid.Row="1" Grid.Column="4" Padding="14,12" SizeChanged="OnPreviewLayoutChanged">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                    <StackPanel>
-                        <TextBlock Text="{Binding PreviewTitle}"
-                                   Style="{StaticResource SectionHeading}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentItem.Name}" />
-                        <WrapPanel Margin="0,5,0,0" Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}">
-                            <TextBlock Style="{StaticResource SecondaryText}" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <Run Text="{Binding CurrentItem.Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CurrentItem.PreviewSize, Mode=OneWay}" />
-                            </TextBlock>
-                            <CheckBox x:Name="PreviewCheckBox" IsChecked="{Binding CurrentItem.IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanEditSource}"
-                                      AutomationProperties.Name="{Binding Text[CheckPreviewAutomation], Mode=OneWay}">
-                                <CheckBox.Style>
-                                    <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                                        <Setter Property="Content" Value="{Binding Text[CheckForExport], Mode=OneWay}" />
-                                        <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="{Binding Text[CheckedForExport], Mode=OneWay}" /></Trigger></Style.Triggers>
-                                    </Style>
-                                </CheckBox.Style>
-                            </CheckBox>
-                        </WrapPanel>
-                    </StackPanel>
+                    <DockPanel>
+                        <ToggleButton DockPanel.Dock="Right" x:Name="ExpandPreviewButton" Checked="OnPreviewExpansionChanged" Unchecked="OnPreviewExpansionChanged"
+                                      Margin="6,0,0,0" VerticalAlignment="Top" Visibility="{Binding CanExpandPreview, Converter={StaticResource BoolVisibility}}">
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggleButton}">
+                                    <Setter Property="Content" Value="&#xE740;" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Text[ExpandPreview], Mode=OneWay}" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter Property="Content" Value="&#xE73F;" />
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding Text[RestorePreview], Mode=OneWay}" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <StackPanel>
+                            <TextBlock Text="{Binding PreviewTitle}"
+                                       Style="{StaticResource SectionHeading}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentItem.Name}" />
+                            <WrapPanel Margin="0,5,0,0" Visibility="{Binding HasCurrentItem, Converter={StaticResource BoolVisibility}}">
+                                <TextBlock Style="{StaticResource SecondaryText}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <Run Text="{Binding CurrentItem.Kind, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding CurrentItem.PreviewSize, Mode=OneWay}" />
+                                </TextBlock>
+                                <CheckBox x:Name="PreviewCheckBox" IsChecked="{Binding CurrentItem.IsChecked, Mode=TwoWay}" IsEnabled="{Binding CanEditSource}"
+                                          AutomationProperties.Name="{Binding Text[CheckPreviewAutomation], Mode=OneWay}">
+                                    <CheckBox.Style>
+                                        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                            <Setter Property="Content" Value="{Binding Text[CheckForExport], Mode=OneWay}" />
+                                            <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="{Binding Text[CheckedForExport], Mode=OneWay}" /></Trigger></Style.Triggers>
+                                        </Style>
+                                    </CheckBox.Style>
+                                </CheckBox>
+                            </WrapPanel>
+                        </StackPanel>
+                    </DockPanel>
                     <StackPanel Grid.Row="1">
                         <TextBlock x:Name="PreviewCompletenessWarning" Margin="0,7,0,0" Padding="8,5" TextWrapping="Wrap"
                                    Visibility="{Binding CurrentItem.Item.IsStream, Converter={StaticResource BoolVisibility}, FallbackValue=Collapsed}">
@@ -748,9 +785,18 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <WrapPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock x:Name="FooterSelectionText" Text="{Binding SelectionSummary}" ToolTip="{Binding SelectionSummary}"
-                               FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0"
+                    <TextBlock x:Name="FooterSelectionText" Text="{Binding SelectionSummary}" TextWrapping="Wrap"
+                               FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"
                                Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}" />
+                    <TextBlock x:Name="ExportEstimateText" Text="{Binding EstimatedExportSize}" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedCount}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                     <DockPanel VerticalAlignment="Center">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
                             <StackPanel.Style>
@@ -777,30 +823,46 @@
                         </TextBlock>
                     </DockPanel>
                 </WrapPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="ReviewCheckedButton" Content="{Binding ReviewCheckedLabel}" Command="{Binding ReviewCheckedCommand}"
-                            Click="OnReviewChecked" Margin="0,0,6,0" ContentTemplate="{StaticResource IconAndLabel}">
+                <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                    <Button x:Name="ExportDestinationButton" Click="OnChangeExportFolder" IsEnabled="{Binding CanEditSource}"
+                            ToolTip="{Binding ExportActionHint}" AutomationProperties.Name="{Binding Text[ChangeExportFolder], Mode=OneWay}"
+                            AutomationProperties.HelpText="{Binding ExportActionHint}" VerticalAlignment="Center"
+                            HorizontalAlignment="Right" Padding="5,2" MinHeight="24" Margin="0,0,10,0" MaxWidth="200">
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource OutlinedButton}">
-                                <Setter Property="Tag" Value="&#xE9D5;" />
+                            <Style TargetType="Button" BasedOn="{StaticResource QuietButton}">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsReviewingChecked}" Value="True"><Setter Property="Tag" Value="&#xE72B;" /></DataTrigger>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding SelectedCount}" Value="0" />
-                                            <Condition Binding="{Binding IsReviewingChecked}" Value="False" />
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </MultiDataTrigger>
+                                    <DataTrigger Binding="{Binding HasExportFolder}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding HasCatalog}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
+                        <TextBlock Text="{Binding ExportDestinationLabel}" TextTrimming="CharacterEllipsis" />
                     </Button>
-                    <Button Content="{Binding Text[Cancel], Mode=OneWay}" Command="{Binding CancelCommand}" Margin="0,0,6,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" />
-                    <Button x:Name="ExportCheckedButton" Content="{Binding ExportActionLabel}" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}"
-                            ContentTemplate="{StaticResource IconAndLabel}" Tag="&#xE896;" ToolTip="{Binding ExportActionHint}" AutomationProperties.HelpText="{Binding ExportActionHint}"
-                            Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}" />
-                </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="ReviewCheckedButton" Content="{Binding ReviewCheckedLabel}" Command="{Binding ReviewCheckedCommand}"
+                                Click="OnReviewChecked" Margin="0,0,6,0" ContentTemplate="{StaticResource IconAndLabel}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource OutlinedButton}">
+                                    <Setter Property="Tag" Value="&#xE9D5;" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsReviewingChecked}" Value="True"><Setter Property="Tag" Value="&#xE72B;" /></DataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding SelectedCount}" Value="0" />
+                                                <Condition Binding="{Binding IsReviewingChecked}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="{Binding Text[Cancel], Mode=OneWay}" Command="{Binding CancelCommand}" Margin="0,0,6,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolVisibility}}" />
+                        <Button x:Name="ExportCheckedButton" Content="{Binding ExportActionLabel}" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}"
+                                ContentTemplate="{StaticResource IconAndLabel}" Tag="&#xE896;" ToolTip="{Binding ExportActionHint}" AutomationProperties.HelpText="{Binding ExportActionHint}"
+                                Visibility="{Binding HasCatalog, Converter={StaticResource BoolVisibility}}" />
+                    </StackPanel>
+                </DockPanel>
                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
                     <TextBlock x:Name="SelectionWarningText" Text="{Binding SelectionWarning}" Foreground="{StaticResource GapBrush}" TextWrapping="Wrap"
                                Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite">

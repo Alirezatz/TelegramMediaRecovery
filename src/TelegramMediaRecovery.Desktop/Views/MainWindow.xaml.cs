@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using TelegramMediaRecovery.Core.Localization;
@@ -30,23 +31,36 @@ public partial class MainWindow : Window
     private bool _closed;
     private bool _narrowWorkspace;
     private WorkspacePage _workspacePage;
-    private double _filterWidth = 213;
-    private double _previewWidth = 326;
+    private WorkspaceLayout _layout;
+    private bool IsPreviewExpanded => ExpandPreviewButton.IsChecked == true;
 
     public MainWindow()
         : this(new MainViewModel(Dispatcher.CurrentDispatcher, LanguagePreference.Default.Load(), CultureInfo.CurrentUICulture,
             exportFolderPreference: ExportFolderPreference.Default),
-            LanguagePreference.Default)
+            LanguagePreference.Default, WorkspaceLayout.DefaultPath)
     {
     }
 
     public MainWindow(MainViewModel viewModel) : this(viewModel, null) { }
 
-    internal MainWindow(MainViewModel viewModel, LanguagePreference? languagePreference)
+    internal MainWindow(MainViewModel viewModel, LanguagePreference? languagePreference, string? layoutPath = null)
     {
         InitializeComponent();
+        if (Icon is BitmapFrame { Decoder: { } decoder })
+        {
+            WelcomeIcon.Source = decoder.Frames.MaxBy(frame => frame.PixelWidth);
+        }
         _viewModel = viewModel;
         _languagePreference = languagePreference;
+        var initialLayout = layoutPath is null ? new WorkspaceLayout() : WorkspaceLayout.Load(layoutPath);
+        _layout = initialLayout;
+        CompactRowsCheck.IsChecked = _layout.CompactRows;
+        CompactRowsCheck.Checked += OnDensityChanged;
+        CompactRowsCheck.Unchecked += OnDensityChanged;
+        MediaGrid.SizeChanged += (_, e) =>
+        {
+            CacheDateColumn.Visibility = e.NewSize.Width >= 560 ? Visibility.Visible : Visibility.Collapsed;
+        };
         DataContext = viewModel;
         SourceInitialized += (_, _) => FitToWorkArea();
         SizeChanged += (_, e) => UpdateWorkspaceLayout(e.NewSize);
@@ -59,8 +73,8 @@ public partial class MainWindow : Window
                 DiagnosticsPopup.IsOpen = false;
             }
         };
-        RememberPaneWidth(FiltersSplitter, FiltersColumn, width => _filterWidth = width);
-        RememberPaneWidth(PreviewSplitter, PreviewColumn, width => _previewWidth = width);
+        RememberPaneWidth(FiltersSplitter, FiltersColumn, width => _layout = _layout with { FilterWidth = width });
+        RememberPaneWidth(PreviewSplitter, PreviewColumn, width => _layout = _layout with { PreviewWidth = width });
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && viewModel.HasCatalog)
@@ -74,6 +88,12 @@ public partial class MainWindow : Window
             else if (e.Key == Key.Escape && DiagnosticsPopup.IsOpen)
             {
                 CloseDiagnostics();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && IsPreviewExpanded && !OptionsPopup.IsOpen)
+            {
+                ExpandPreviewButton.IsChecked = false;
+                ExpandPreviewButton.Focus();
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && viewModel.CancelCommand.CanExecute(null))
@@ -112,6 +132,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            if (layoutPath is not null && _layout != initialLayout) { _layout.Save(layoutPath); }
             _positionTimer.Stop();
             ClosePlayer();
             viewModel.Dispose();
@@ -189,13 +210,26 @@ public partial class MainWindow : Window
         Height = Math.Min(Height, height);
     }
 
+    private void OnDensityChanged(object sender, RoutedEventArgs e)
+    {
+        _layout = _layout with { CompactRows = CompactRowsCheck.IsChecked == true };
+        UpdateRowSize(ActualHeight);
+    }
+
+    private void UpdateRowSize(double windowHeight)
+    {
+        var height = _layout.CompactRows ? 46 : windowHeight < CompactWindowHeight ? 58 : windowHeight < 800 || _narrowWorkspace ? 64 : 72;
+        if (MediaGrid.RowHeight == height) { return; }
+        MediaGrid.Resources["ThumbnailEdge"] = _layout.CompactRows ? 36d : 50d;
+        MediaGrid.RowHeight = height;
+    }
+
     private void UpdateWorkspaceLayout(Size size)
     {
         var wasNarrow = _narrowWorkspace;
         _narrowWorkspace = size.Width < 1110;
         var compact = size.Height < CompactWindowHeight;
-        var height = compact ? 58 : size.Height < 800 || _narrowWorkspace ? 64 : 72;
-        if (MediaGrid.RowHeight != height) { MediaGrid.RowHeight = height; }
+        UpdateRowSize(size.Height);
         WindowBody.Margin = compact ? new Thickness(10, 7, 10, 7) : new Thickness(16, 12, 16, 8);
         SourcePanel.Padding = compact ? new Thickness(8, 5, 8, 5) : new Thickness(12, 10, 12, 10);
         SourcePanel.Margin = new Thickness(0, 0, 0, compact ? 5 : 10);
@@ -204,6 +238,8 @@ public partial class MainWindow : Window
         FilesHeader.Margin = compact ? new Thickness(10, 4, 10, 2) : new Thickness(14, 9, 14, 6);
         ExportPanel.Margin = new Thickness(0, compact ? 5 : 10, 0, 0);
         ExportPanel.Padding = compact ? new Thickness(8, 4, 8, 4) : new Thickness(12, 8, 12, 8);
+        DockPanel.SetDock(ExportDestinationButton, size.Width < 900 ? Dock.Top : Dock.Left);
+        ExportDestinationButton.Margin = size.Width < 900 ? new Thickness(0) : new Thickness(0, 0, 10, 0);
 
         var stackScanControls = size.Width < 770;
         Grid.SetRow(ScanControls, stackScanControls ? 1 : 0);
@@ -211,9 +247,6 @@ public partial class MainWindow : Window
         Grid.SetColumnSpan(ScanControls, stackScanControls ? 5 : 1);
         ScanControls.Margin = stackScanControls ? new Thickness(0, compact ? 4 : 8, 0, 0) : new Thickness(12, 0, 0, 0);
 
-        Grid.SetColumn(PreviewPane, _narrowWorkspace ? 2 : 4);
-        WorkspaceNavigation.Visibility = _viewModel.HasCatalog && _narrowWorkspace ? Visibility.Visible : Visibility.Collapsed;
-        UpdateDockedPaneWidths(size.Width);
         var page = _workspacePage;
         if (_narrowWorkspace && !wasNarrow)
         {
@@ -225,8 +258,9 @@ public partial class MainWindow : Window
 
     private void UpdateDockedPaneWidths(double windowWidth)
     {
-        var showFilters = _viewModel.HasCatalog;
+        var showFilters = _viewModel.HasCatalog && !IsPreviewExpanded;
         var showPreview = showFilters && !_narrowWorkspace;
+        FiltersPane.Visibility = showFilters ? Visibility.Visible : Visibility.Collapsed;
         // Leave space for the window and gutters before reserving width for the list.
         var columnBudget = Math.Max(0, windowWidth - (showPreview ? 72 : 58));
         FilesColumn.MinWidth = showPreview ? 450 : showFilters ? Math.Min(350, columnBudget * 0.65) : 0;
@@ -239,8 +273,8 @@ public partial class MainWindow : Window
         PreviewSplitter.Visibility = showPreview ? Visibility.Visible : Visibility.Collapsed;
 
         sideBudget = Math.Max(FiltersColumn.MinWidth + PreviewColumn.MinWidth, sideBudget);
-        var filters = showFilters ? Math.Clamp(_filterWidth, FiltersColumn.MinWidth, sideBudget - PreviewColumn.MinWidth) : 0;
-        var preview = showPreview ? Math.Clamp(_previewWidth, PreviewColumn.MinWidth, sideBudget - filters) : 0;
+        var filters = showFilters ? Math.Clamp(_layout.FilterWidth, FiltersColumn.MinWidth, sideBudget - PreviewColumn.MinWidth) : 0;
+        var preview = showPreview ? Math.Clamp(_layout.PreferredPreviewWidth(windowWidth), PreviewColumn.MinWidth, sideBudget - filters) : 0;
         FiltersColumn.Width = new GridLength(filters);
         PreviewColumn.Width = new GridLength(preview);
     }
@@ -251,13 +285,24 @@ public partial class MainWindow : Window
         _workspacePage = page;
         var tab = page == WorkspacePage.Preview ? PreviewTab : FilesTab;
         if (tab.IsChecked != true) { tab.IsChecked = true; }
-        var showFiles = !_narrowWorkspace || page == WorkspacePage.Files;
+        if (page == WorkspacePage.Files && IsPreviewExpanded)
+        {
+            ExpandPreviewButton.IsChecked = false;
+            return;
+        }
+        Grid.SetColumn(PreviewPane, _narrowWorkspace || IsPreviewExpanded ? 2 : 4);
+        WorkspaceNavigation.Visibility = _viewModel.HasCatalog && _narrowWorkspace && !IsPreviewExpanded ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDockedPaneWidths(ActualWidth);
+        var showFiles = !IsPreviewExpanded && (!_narrowWorkspace || page == WorkspacePage.Files);
         var showPreview = _viewModel.HasCatalog && (!_narrowWorkspace || page == WorkspacePage.Preview);
         _viewModel.SetFilesVisible(showFiles);
         FilesPane.Visibility = showFiles ? Visibility.Visible : Visibility.Collapsed;
         PreviewPane.Visibility = showPreview ? Visibility.Visible : Visibility.Collapsed;
         _viewModel.SetPreviewVisible(showPreview);
     }
+
+    private void OnPreviewExpansionChanged(object sender, RoutedEventArgs e) =>
+        SelectWorkspacePage(IsPreviewExpanded ? WorkspacePage.Preview : _workspacePage);
 
     private void OnWorkspaceTabChecked(object sender, RoutedEventArgs e)
     {
@@ -326,11 +371,16 @@ public partial class MainWindow : Window
     private async void OnChangeExportFolder(object sender, RoutedEventArgs e)
     {
         if (!_viewModel.CanEditSource) { return; }
+        var fromOptions = sender == ChangeExportFolderButton;
         OptionsPopup.IsOpen = false;
         await _viewModel.ChoosePreferredExportFolderAsync();
         if (_closingInProgress) { return; }
-        OptionsPopup.IsOpen = true;
-        ChangeExportFolderButton.Focus();
+        if (fromOptions || _viewModel.ExportFolderWarning.Length > 0)
+        {
+            OptionsPopup.IsOpen = true;
+            ChangeExportFolderButton.Focus();
+        }
+        else { ExportDestinationButton.Focus(); }
     }
 
     private async void OnClearExportFolder(object sender, RoutedEventArgs e)
@@ -410,7 +460,7 @@ public partial class MainWindow : Window
     private void ArrangePreview()
     {
         var kind = _viewModel.CurrentItem?.Format.Kind;
-        var sideBySide = _narrowWorkspace && PreviewContent.ActualWidth >= 700 && kind is (MediaKind.Image or MediaKind.Animation or MediaKind.Video);
+        var sideBySide = (_narrowWorkspace || IsPreviewExpanded) && PreviewContent.ActualWidth >= 700 && _viewModel.CanExpandPreview;
         PreviewFactsColumn.Width = new GridLength(sideBySide ? 292 : 0);
         Grid.SetColumn(PreviewFacts, sideBySide ? 1 : 0);
         Grid.SetRow(PreviewFacts, sideBySide ? 0 : 1);
@@ -419,8 +469,8 @@ public partial class MainWindow : Window
         PreviewSurface.Visibility = kind == MediaKind.Document ? Visibility.Collapsed : Visibility.Visible;
         PreviewSurface.Margin = kind == MediaKind.Audio ? new Thickness(0) : new Thickness(0, 9, 0, 6);
         var available = PreviewContent.ActualHeight - PreviewSurface.Margin.Top - PreviewSurface.Margin.Bottom;
-        var desired = sideBySide ? available : Math.Min(PreviewPane.ActualHeight * 0.44, available);
-        PreviewSurface.Height = kind == MediaKind.Audio ? 0 : Math.Clamp(desired, 0, sideBySide ? 420 : 350);
+        var desired = IsPreviewExpanded ? available : sideBySide ? Math.Min(420, available) : Math.Min(PreviewPane.ActualHeight * 0.5, available);
+        PreviewSurface.Height = kind == MediaKind.Audio ? 0 : Math.Max(0, desired);
     }
     private void OnMediaRowUnloaded(object sender, RoutedEventArgs e)
     {
@@ -446,12 +496,16 @@ public partial class MainWindow : Window
         }
         if (e.PropertyName == nameof(MainViewModel.CurrentItem))
         {
-            if (_narrowWorkspace && _workspacePage == WorkspacePage.Preview && !_viewModel.HasCurrentItem)
+            if ((_narrowWorkspace || IsPreviewExpanded) && _workspacePage == WorkspacePage.Preview && !_viewModel.HasCurrentItem)
             {
                 SelectWorkspacePage(WorkspacePage.Files);
             }
         }
-        else if (e.PropertyName == nameof(MainViewModel.IsVideoPreview)) { ArrangePreview(); }
+        else if (e.PropertyName == nameof(MainViewModel.CanExpandPreview))
+        {
+            if (!_viewModel.CanExpandPreview) { ExpandPreviewButton.IsChecked = false; }
+            ArrangePreview();
+        }
         if (e.PropertyName == nameof(MainViewModel.HasMediaPreview) && _viewModel.HasMediaPreview && _viewModel.PreviewUri is null)
         {
             PlayButton.IsEnabled = true;

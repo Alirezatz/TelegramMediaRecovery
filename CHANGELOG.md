@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Switch to a compact file list and expand image, animation and video previews. The desktop app remembers row density and pane widths.
+- See active filters above the results and estimated cache dates in wide lists.
+
+### Changed
+
+- Keep hidden checks visible in the export summary on narrow screens. Click the saved folder name to change the destination.
+
+## [1.3.0] - 2026-12-14
+
+### Added
+
+- Use a two-piece play icon for the desktop executable and window, with separate artwork for small sizes.
 - Switch between English and Simplified Chinese in the desktop app, CLI, and HTML reports.
 - Review checked files in one view, including files hidden by the current filters.
 - Check files from the preview, control animated sticker playback, and open the skipped report from the export summary.
@@ -26,8 +38,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Recover orphan place files from cache buckets without exporting indexed values a second time.
-- Apply the CLI per-database file limit to complete streamed files and orphan recovery.
 - Honor `--max-size` for orphan files using the full cache payload size.
 - Record the read failure for each plain cache entry in the CLI's `skipped.csv`.
 - Retry cleanup of released preview files held open by an external player.
@@ -60,6 +70,13 @@ All notable changes to this project are documented here. The format follows
 - Report progress during plain cache extraction and record the failing header place and reason with `--require-header`.
 - Reject stale scan results and mixed selections, and ignore delayed row events from a previous desktop catalog.
 - Apply keyboard actions to the focused row and recreate missing or truncated media previews when reopened.
+
+## [1.2.0] - 2026-11-25
+
+### Fixed
+
+- Recover orphan place files from cache buckets without exporting indexed values a second time.
+- Count successfully recovered streamed files and orphans toward the per-database limit. Rejected streams leave room for later files.
 
 ## [1.1.0] - 2026-11-15
 

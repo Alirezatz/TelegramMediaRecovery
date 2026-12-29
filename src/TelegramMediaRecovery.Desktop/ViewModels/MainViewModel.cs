@@ -36,6 +36,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _showSourceEditor;
     private bool _showPasscode;
     private string _query = string.Empty;
+    private int _filterCount;
     private MediaCategory _categoryFilter;
     private string _formatFilter = string.Empty;
     private MediaMessageType _messageTypeFilter;
@@ -218,13 +219,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SetOptionLanguage(Sorts, text);
         SetOptionLanguage(States, text);
         foreach (var item in Items) { item.SetLanguage(text); }
+        UpdateFilterSummary();
         Raise(nameof(FormatOptions));
         Raise(nameof(FormatFilter));
         foreach (var property in new[] { nameof(Text), nameof(WindowLanguage), nameof(Language), nameof(Status), nameof(FooterStatus), nameof(SourceError),
             nameof(ScanDetails), nameof(LastExportSummary), nameof(ScanActionLabel), nameof(ReviewCheckedLabel), nameof(VisibleSelectionLabel),
-            nameof(ResultsTitle), nameof(ResultsSummary), nameof(CategorySummary), nameof(CacheFilterLabel), nameof(CacheFilterHint),
-            nameof(EmptyMessage), nameof(SelectionSummary), nameof(SelectionWarning), nameof(SizeDateFiltersLabel),
-            nameof(ExportFolderLabel), nameof(ExportFolderWarning), nameof(ExportActionLabel), nameof(ExportActionHint),
+            nameof(ResultsSummary), nameof(CacheFilterHint),
+            nameof(EmptyMessage), nameof(SelectionSummary), nameof(EstimatedExportSize), nameof(SelectionWarning), nameof(SizeDateFiltersLabel),
+            nameof(ExportFolderLabel), nameof(ExportDestinationLabel), nameof(ExportFolderWarning), nameof(ExportActionLabel), nameof(ExportActionHint),
             nameof(FilterError), nameof(PreviewMessage), nameof(PreviewTitle), nameof(AnimationActionLabel) })
         {
             Raise(property);
@@ -301,6 +303,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string ExportFolder => _exportFolders.PreferredFolder;
     public bool HasExportFolder => ExportFolder.Length > 0;
     public string ExportFolderLabel => HasExportFolder ? ExportFolder : Text["ExportFolderFirstUse"];
+    public string ExportDestinationLabel
+    {
+        get
+        {
+            if (!HasExportFolder) { return string.Empty; }
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(ExportFolder));
+            return Text.Format("ExportToFolder", name.Length > 0 ? name : ExportFolder);
+        }
+    }
     public string ExportFolderWarning => (_exportFolders.ValidationWarning, _exportFolders.SaveFailed) switch
     {
         ({ } key, true) => Text[key] + " · " + Text["ExportFolderSaveFailed"],
@@ -339,13 +350,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
     public bool CanToggleVisibleSelection => CanEditSource && VisibleCount > 0;
     public string VisibleSelectionLabel => Text[VisibleSelection == true ? "UncheckVisibleFiles" : "CheckVisibleFiles"];
-    public string ResultsTitle => IsReviewingChecked ? Text.Format("CheckedFilesTitle", VisibleCount) : Text["AllCache"];
+    public string ResultsTitle => IsReviewingChecked ? Text.Format("CheckedFilesTitle", VisibleCount)
+        : Text[_filterCount > 0 ? "FilteredResults" : "CachedMedia"];
     public string ResultsSummary => IsReviewingChecked ? Text["ExportSelectionInfo"]
         : HasCatalog ? Text.Format("VisibleResults", VisibleCount, Items.Count) : Text["ScanToStart"];
     private bool HasCategoryFilter => CategoryFilter != MediaCategory.AllTypes && !Categories.All(option => option.IsChecked);
-    public string CategorySummary => IsBrowsingResults && HasCategoryFilter
-        ? string.Join(" · ", Categories.Where(option => option.IsChecked).Select(option => option.Label)) : string.Empty;
-    public string CacheFilterLabel => StateFilter == CacheState.All ? string.Empty : States.First(option => option.Value == StateFilter).Label;
+    public string CacheFilterLabel => StateFilter == CacheState.All || IsReviewingChecked && !_mediaList.FiltersExport
+        ? string.Empty : States.First(option => option.Value == StateFilter).Label;
+    public string FiltersTitle => _filterCount > 0 && IsBrowsingResults ? Text.Format("ActiveFilterCount", _filterCount) : Text["Filters"];
+    public string FilterSummary { get; private set; } = string.Empty;
     public string CacheFilterHint => Text[StateFilter switch
     {
         CacheState.WithoutGaps => "SkipFilesWithGapsHint",
@@ -365,10 +378,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var hidden = _mediaList.HiddenCount;
             var excluded = _mediaList.ExcludedCheckedCount;
             var count = SelectedCount == 0 ? Text[excluded > 0 ? "NoExportableChecks" : "NoFilesChecked"]
-                : Text.Format(excluded > 0 ? "ExportableSelectionSummary" : "SelectionSummary", SelectedCount, ByteSize.Format(_mediaList.SelectedBytes));
+                : Text.Format(excluded > 0 ? "ExportableSelectionSummary" : "SelectionSummary", SelectedCount);
             return count + (hidden > 0 ? " · " + Text.Format("HiddenByFilters", hidden) : string.Empty);
         }
     }
+    public string EstimatedExportSize => SelectedCount > 0 ? Text.Format("EstimatedExportSize", ByteSize.Format(_mediaList.SelectedBytes)) : string.Empty;
     public string SelectionWarning => _mediaList.ExcludedCheckedCount > 0
         ? Text.Format(StateFilter == CacheState.WithoutGaps ? "GappedChecksExcluded" : "UnverifiedChecksExcluded", _mediaList.ExcludedCheckedCount)
         : _mediaList.SelectedWithGaps > 0 ? Text.Format("CheckedFilesWithGaps", _mediaList.SelectedWithGaps) : string.Empty;
@@ -460,6 +474,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Set(ref _current, value, nameof(CurrentItem)))
         {
             Raise(nameof(HasCurrentItem));
+            Raise(nameof(CanExpandPreview));
             Raise(nameof(IsVideoPreview));
             Raise(nameof(HasCachedVideoThumbnail));
             Raise(nameof(PreviewTitle));
@@ -475,6 +490,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     public bool HasCurrentItem => CurrentItem is not null;
+    public bool CanExpandPreview => CurrentItem?.Format.Kind is MediaKind.Image or MediaKind.Animation or MediaKind.Video;
     public bool IsVideoPreview => CurrentItem?.Format.Kind == MediaKind.Video;
     public bool HasCachedVideoThumbnail => IsVideoPreview && PreviewImage is not null;
     public BitmapSource? PreviewImage => _previews.Image;
@@ -696,7 +712,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (saveError is not null) { Append(saveError.Message); }
         foreach (var property in new[] { nameof(ExportFolder), nameof(HasExportFolder), nameof(ExportFolderLabel), nameof(ExportFolderWarning),
-            nameof(ExportActionLabel), nameof(ExportActionHint), nameof(FooterStatus) }) { Raise(property); }
+            nameof(ExportDestinationLabel), nameof(ExportActionLabel), nameof(ExportActionHint), nameof(FooterStatus) }) { Raise(property); }
     }
 
     public Task ExportSelectedAsync(string destination)
@@ -785,6 +801,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (current.Format != previousFormat)
         {
             Raise(nameof(PreviewTitle));
+            Raise(nameof(CanExpandPreview));
             Raise(nameof(IsVideoPreview));
             Raise(nameof(HasCachedVideoThumbnail));
             if (current.Format.Kind is MediaKind.Image or MediaKind.Animation
@@ -813,7 +830,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Raise(nameof(MessageTypeFilter));
         }
         Raise(nameof(FilterError));
-        Raise(nameof(CacheFilterLabel));
         Raise(nameof(CacheFilterHint));
         Raise(nameof(SizeDateFiltersLabel));
         ClearCacheFilterCommand.RaiseCanExecuteChanged();
@@ -853,12 +869,38 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         NotifySelection();
     }
 
+    private void UpdateFilterSummary()
+    {
+        // Checked review ignores browsing filters. The cache rule has its own removal button.
+        var labels = new List<string>();
+        if (IsBrowsingResults)
+        {
+            if (!string.IsNullOrWhiteSpace(Query)) { labels.Add($"“{Query.Trim()}”"); }
+            if (HasCategoryFilter) { labels.AddRange(Categories.Where(option => option.IsChecked).Select(option => option.Label)); }
+            if (FormatFilter.Length > 0) { labels.Add(FormatFilter.ToUpperInvariant()); }
+            if (UsageFilter != UsageChoice.Default) { labels.Add(Usages.First(u => u.Value == UsageFilter).Label); }
+            if (MessageTypeFilter != MediaMessageType.None)
+            {
+                labels.AddRange(MessageTypes.Where(option => (option.Value & MessageTypeFilter) != 0).Select(option => option.Label));
+            }
+            if (!string.IsNullOrWhiteSpace(MinimumSize)) { labels.Add($"≥ {MinimumSize.Trim()}"); }
+            if (!string.IsNullOrWhiteSpace(MaximumSize)) { labels.Add($"≤ {MaximumSize.Trim()}"); }
+            if (DateFrom is { } from) { labels.Add(FormattableString.Invariant($"≥ {from:yyyy-MM-dd}")); }
+            if (DateTo is { } to) { labels.Add(FormattableString.Invariant($"≤ {to:yyyy-MM-dd}")); }
+        }
+        FilterSummary = string.Join(" · ", labels);
+        _filterCount = labels.Count + (StateFilter == CacheState.All ? 0 : 1);
+        Raise(nameof(FilterSummary));
+        Raise(nameof(FiltersTitle));
+        Raise(nameof(CacheFilterLabel));
+        Raise(nameof(ResultsTitle));
+    }
+
     private void NotifyResults()
     {
+        UpdateFilterSummary();
         Raise(nameof(VisibleCount));
-        Raise(nameof(ResultsTitle));
         Raise(nameof(ResultsSummary));
-        Raise(nameof(CategorySummary));
         Raise(nameof(EmptyMessage));
         Raise(nameof(CanToggleVisibleSelection));
     }
@@ -893,6 +935,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Raise(nameof(VisibleSelectionLabel));
         Raise(nameof(SelectedCount));
         Raise(nameof(SelectionSummary));
+        Raise(nameof(EstimatedExportSize));
         Raise(nameof(SelectionWarning));
         ExportCommand.RaiseCanExecuteChanged();
         ReviewCheckedCommand.RaiseCanExecuteChanged();
