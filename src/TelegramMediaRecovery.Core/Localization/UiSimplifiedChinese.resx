@@ -5,6 +5,11 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="AppTitle" xml:space="preserve"><value>Telegram 媒体恢复</value></data>
+  <data name="LocalScanNote" xml:space="preserve"><value>扫描在本机完成，不会修改源目录。</value></data>
+  <data name="CompactRows" xml:space="preserve"><value>紧凑文件列表</value></data>
+  <data name="ExpandPreview" xml:space="preserve"><value>放大预览</value></data>
+  <data name="RestorePreview" xml:space="preserve"><value>还原预览大小（Esc）</value></data>
+  <data name="CacheDateColumn" xml:space="preserve"><value>缓存时间（估算）</value></data>
   <data name="Language" xml:space="preserve"><value>界面语言</value></data>
   <data name="FollowSystemLanguage" xml:space="preserve"><value>跟随系统</value></data>
   <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
@@ -143,7 +148,9 @@
   <data name="CheckVisibleFiles" xml:space="preserve"><value>全选当前显示的文件</value></data>
   <data name="UncheckVisibleFiles" xml:space="preserve"><value>取消勾选当前显示的所有文件</value></data>
   <data name="CheckedFilesTitle" xml:space="preserve"><value>已勾选文件（{0:N0}）</value></data>
-  <data name="AllCache" xml:space="preserve"><value>全部缓存</value></data>
+  <data name="CachedMedia" xml:space="preserve"><value>缓存媒体</value></data>
+  <data name="FilteredResults" xml:space="preserve"><value>筛选结果</value></data>
+  <data name="ActiveFilterCount" xml:space="preserve"><value>筛选（{0}）</value></data>
   <data name="ExportSelectionInfo" xml:space="preserve"><value>本次选中导出的全部文件</value></data>
   <data name="VisibleResults" xml:space="preserve"><value>显示 {0:N0} / {1:N0} 项</value></data>
   <data name="ScanToStart" xml:space="preserve"><value>请先扫描一个数据源</value></data>
@@ -155,8 +162,9 @@
   <data name="EmptyFiltered" xml:space="preserve"><value>没有符合当前条件的媒体，可在左侧调整或重置筛选。</value></data>
   <data name="NoFilesChecked" xml:space="preserve"><value>未勾选文件</value></data>
   <data name="NoExportableChecks" xml:space="preserve"><value>没有可导出的勾选项</value></data>
-  <data name="SelectionSummary" xml:space="preserve"><value>已勾选 {0:N0} 项 · 预计导出 {1}</value></data>
-  <data name="ExportableSelectionSummary" xml:space="preserve"><value>可导出 {0:N0} 项 · 预计 {1}</value></data>
+  <data name="SelectionSummary" xml:space="preserve"><value>已勾选 {0:N0} 项</value></data>
+  <data name="ExportableSelectionSummary" xml:space="preserve"><value>可导出 {0:N0} 项</value></data>
+  <data name="EstimatedExportSize" xml:space="preserve"><value>预计导出 {0}</value></data>
   <data name="HiddenByFilters" xml:space="preserve"><value>{0:N0} 项被筛选隐藏</value></data>
   <data name="GappedChecksExcluded" xml:space="preserve"><value>导出时将按缓存筛选跳过已勾选的 {0:N0} 项。</value></data>
   <data name="UnverifiedChecksExcluded" xml:space="preserve"><value>将跳过未通过缓存完整性筛选的 {0:N0} 个已勾选文件。</value></data>

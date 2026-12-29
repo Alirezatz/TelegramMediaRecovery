@@ -5,6 +5,11 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="AppTitle" xml:space="preserve"><value>Telegram Media Recovery</value></data>
+  <data name="LocalScanNote" xml:space="preserve"><value>Scans stay on this device and leave the source folder unchanged.</value></data>
+  <data name="CompactRows" xml:space="preserve"><value>Compact file list</value></data>
+  <data name="ExpandPreview" xml:space="preserve"><value>Expand preview</value></data>
+  <data name="RestorePreview" xml:space="preserve"><value>Restore preview size (Esc)</value></data>
+  <data name="CacheDateColumn" xml:space="preserve"><value>Cache date (est.)</value></data>
   <data name="Language" xml:space="preserve"><value>Language</value></data>
   <data name="FollowSystemLanguage" xml:space="preserve"><value>Follow system</value></data>
   <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
@@ -143,7 +148,9 @@
   <data name="CheckVisibleFiles" xml:space="preserve"><value>Select all visible files</value></data>
   <data name="UncheckVisibleFiles" xml:space="preserve"><value>Uncheck all visible files</value></data>
   <data name="CheckedFilesTitle" xml:space="preserve"><value>Checked files ({0:N0})</value></data>
-  <data name="AllCache" xml:space="preserve"><value>All cache</value></data>
+  <data name="CachedMedia" xml:space="preserve"><value>Cached media</value></data>
+  <data name="FilteredResults" xml:space="preserve"><value>Filtered results</value></data>
+  <data name="ActiveFilterCount" xml:space="preserve"><value>Filters ({0})</value></data>
   <data name="ExportSelectionInfo" xml:space="preserve"><value>All files in the export selection</value></data>
   <data name="VisibleResults" xml:space="preserve"><value>Showing {0:N0} of {1:N0}</value></data>
   <data name="ScanToStart" xml:space="preserve"><value>Scan a source to get started</value></data>
@@ -155,8 +162,9 @@
   <data name="EmptyFiltered" xml:space="preserve"><value>No media matches. Adjust or reset the filters on the left.</value></data>
   <data name="NoFilesChecked" xml:space="preserve"><value>No files checked</value></data>
   <data name="NoExportableChecks" xml:space="preserve"><value>No checked files eligible for export</value></data>
-  <data name="SelectionSummary" xml:space="preserve"><value>{0:N0} checked · Estimated export {1}</value></data>
-  <data name="ExportableSelectionSummary" xml:space="preserve"><value>{0:N0} ready to export · Estimated {1}</value></data>
+  <data name="SelectionSummary" xml:space="preserve"><value>{0:N0} checked</value></data>
+  <data name="ExportableSelectionSummary" xml:space="preserve"><value>{0:N0} ready to export</value></data>
+  <data name="EstimatedExportSize" xml:space="preserve"><value>Estimated export {0}</value></data>
   <data name="HiddenByFilters" xml:space="preserve"><value>{0:N0} hidden by filters</value></data>
   <data name="GappedChecksExcluded" xml:space="preserve"><value>{0:N0} checked items will be skipped by the cache filter.</value></data>
   <data name="UnverifiedChecksExcluded" xml:space="preserve"><value>Will skip {0:N0} checked files that did not pass cache verification.</value></data>

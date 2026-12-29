@@ -272,6 +272,8 @@ public sealed partial class BrowsingWorkflowTests
                 {
                     Assert.Equal(fixture.Source, sourceBox.Text);
                     Assert.Equal(viewModel.Text["SourceReady"], viewModel.Status);
+                    Assert.True(((FrameworkElement)window.FindName("WelcomeHeader")).IsVisible);
+                    Assert.NotNull(((Image)window.FindName("WelcomeIcon")).Source);
                     RenderSampleWindow(window, viewModel, "start-source-zh-CN.png");
                 }
                 else
@@ -580,7 +582,8 @@ public sealed partial class BrowsingWorkflowTests
 
                 videos.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
                 Assert.Equal(MediaCategory.Images | MediaCategory.Videos, viewModel.CategoryFilter);
-                Assert.Equal("图片 · 视频", viewModel.CategorySummary);
+                Assert.Equal("图片 · 视频 · PNG", viewModel.FilterSummary);
+                Assert.Equal("筛选（3）", viewModel.FiltersTitle);
                 Assert.Equal("png", formats.SelectedValue);
                 Assert.Equal("PNG", Assert.Single(rows.Items.Cast<MediaItemViewModel>()).Extension);
                 formats.SetCurrentValue(Selector.SelectedValueProperty, string.Empty);
@@ -630,6 +633,13 @@ public sealed partial class BrowsingWorkflowTests
                     Assert.InRange(item.TranslatePoint(new Point(item.ActualWidth, 0), categories).X, 0, categories.ActualWidth + 1));
                 checkboxes[3].SetCurrentValue(ToggleButton.IsCheckedProperty, true);
                 Assert.Equal(new[] { "PDF", "WAV" }, rows.Items.Cast<MediaItemViewModel>().Select(item => item.Extension).Order());
+                window.UpdateLayout();
+                var selection = (TextBlock)window.FindName("FooterSelectionText");
+                Assert.Contains("1 hidden by filters", selection.Text);
+                Assert.Equal(TextTrimming.None, selection.TextTrimming);
+                Assert.Equal(TextWrapping.Wrap, selection.TextWrapping);
+                Assert.Equal("Audio · Files", ((TextBlock)window.FindName("ActiveFiltersText")).Text);
+                Assert.Equal("Filters (2)", viewModel.FiltersTitle);
                 RenderSampleWindow(window, viewModel, "multi-category-filters-minimum-en.png");
                 viewModel.ResetFiltersCommand.Execute(null);
                 Assert.All(checkboxes, check => Assert.False(check.IsChecked));
@@ -665,6 +675,17 @@ public sealed partial class BrowsingWorkflowTests
                 await viewModel.ScanAsync();
                 var messageFields = (FrameworkElement)window.FindName("MessageTypeFields");
                 var messageSelector = (ComboBox)window.FindName("MessageTypeSelector");
+                async Task SelectMessageType(MediaMessageType type)
+                {
+                    // Select an item as the control does. Forcing SelectedValue bypasses selection
+                    // when the previous choice disappears from the refreshed list.
+                    var options = messageSelector.Items.Cast<LocalizedOption<MediaMessageType>>().ToList();
+                    messageSelector.SelectedIndex = options.FindIndex(option => option.Value == type);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Assert.False(Validation.GetHasError(messageSelector));
+                    Assert.Equal(type, messageSelector.SelectedValue);
+                    Assert.Contains(messageSelector.Text, viewModel.FilterSummary);
+                }
                 viewModel.CategoryFilter = MediaCategory.Videos;
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Assert.True(viewModel.HasMessageTypeOptions);
@@ -677,22 +698,71 @@ public sealed partial class BrowsingWorkflowTests
                 Assert.False(messageFields.IsVisible);
                 Assert.True(Assert.Single(viewModel.ItemsView.Cast<MediaItemViewModel>()).Item.IsAuxiliary);
                 viewModel.UsageFilter = UsageChoice.Default;
-                messageSelector.SetCurrentValue(Selector.SelectedValueProperty, MediaMessageType.RoundVideo);
+                await SelectMessageType(MediaMessageType.RoundVideo);
                 Assert.Equal(MediaMessageType.RoundVideo, Assert.Single(viewModel.ItemsView.Cast<MediaItemViewModel>()).Item.CacheMessageType);
                 viewModel.CategoryFilter = MediaCategory.Audio;
                 Assert.Equal(MediaMessageType.RoundVideo, viewModel.MessageTypeFilter);
                 Assert.Equal(0, viewModel.VisibleCount);
-                messageSelector.SetCurrentValue(Selector.SelectedValueProperty, MediaMessageType.VoiceMessage);
+                await SelectMessageType(MediaMessageType.VoiceMessage);
                 Assert.Equal(MediaMessageType.VoiceMessage, Assert.Single(viewModel.ItemsView.Cast<MediaItemViewModel>()).Item.CacheMessageType);
 
                 viewModel.CategoryFilter = MediaCategory.Videos;
                 Assert.True(messageFields.IsVisible);
-                messageSelector.SetCurrentValue(Selector.SelectedValueProperty, MediaMessageType.Animation);
+                await SelectMessageType(MediaMessageType.Animation);
                 Assert.Equal(MediaMessageType.Animation, Assert.Single(viewModel.ItemsView.Cast<MediaItemViewModel>()).Item.CacheMessageType);
                 RenderSampleWindow(window, viewModel, "contextual-video-filters-zh-CN.png");
             });
         });
     }
+
+    [Fact]
+    public Task ResultHeadingTracksOffscreenFiltersAndRestoresThemAfterReview() => Wpf.Run(async () =>
+    {
+        using var fixture = Media();
+        using var model = new MainViewModel(Dispatcher.CurrentDispatcher, UiLanguage.SimplifiedChinese) { SourcePath = fixture.Source };
+        await model.ScanAsync();
+        await ShowOffscreenAsync(model, async window =>
+        {
+            SetOffscreenSize(window, 630, 480);
+            var summary = (TextBlock)window.FindName("ActiveFiltersText");
+            var photo = model.Items.First(item => item.Extension == "PNG");
+            photo.IsChecked = true;
+            model.FormatFilter = "png";
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.True(summary.IsVisible);
+            Assert.Equal("PNG", summary.Text);
+            Assert.Equal("筛选结果", model.ResultsTitle);
+            RenderSampleWindow(window, model, "format-only-630-zh-CN.png");
+
+            model.MinimumSize = "1KB";
+            model.MaximumSize = "9MB";
+            model.DateFrom = new DateTime(2020, 1, 1);
+            model.DateTo = new DateTime(2030, 12, 31);
+            model.UsageFilter = UsageChoice.All;
+            model.Query = " png ";
+            Assert.Contains("≥ 1KB", summary.Text);
+            Assert.Contains("≤ 9MB", summary.Text);
+            Assert.Contains("2020-01-01", summary.Text);
+            Assert.Contains("2030-12-31", summary.Text);
+            Assert.Contains("“png”", summary.Text);
+            Assert.Contains(model.Text["AllUsage"], summary.Text);
+            Assert.Equal(summary.Text, summary.ToolTip);
+            model.Language = UiLanguage.English;
+            Assert.Contains("Include auxiliary files", summary.Text);
+            Assert.Equal("Filtered results", model.ResultsTitle);
+            Assert.Equal("Filters (7)", model.FiltersTitle);
+            model.ReviewCheckedCommand.Execute(null);
+            Assert.Empty(summary.Text);
+            Assert.Equal("Filters", model.FiltersTitle);
+            Assert.Same(photo, Assert.Single(model.ItemsView.Cast<MediaItemViewModel>()));
+            model.ReviewCheckedCommand.Execute(null);
+            Assert.Contains("PNG", summary.Text);
+            model.ResetFiltersCommand.Execute(null);
+            Assert.Empty(summary.Text);
+            Assert.Equal("Cached media", model.ResultsTitle);
+            Assert.True(photo.IsChecked);
+        });
+    });
 
     [Fact]
     public Task FractionalSizeFiltersSelectOnlyWholeBytesInsideTheRange() => Wpf.Run(async () =>

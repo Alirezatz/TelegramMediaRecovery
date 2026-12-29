@@ -23,6 +23,97 @@ namespace TelegramMediaRecovery.Desktop.Tests;
 public sealed partial class BrowsingWorkflowTests
 {
     [Fact]
+    public Task DensityAndPreviewSizePreserveTheSelectionAcrossWindowLayouts() => Wpf.Run(async () =>
+    {
+        using var fixture = new RecoveryFixture();
+        var blue = Image(SKEncodedImageFormat.Png, false);
+        var orange = Image(SKEncodedImageFormat.Jpeg, true);
+        for (var index = 1; index <= 60; index++)
+        {
+            var bytes = (index % 6) switch
+            {
+                0 => RecoveryFixture.Wave(18),
+                2 => orange,
+                3 => Sticker(),
+                4 => "%PDF-1.7\n%%EOF"u8.ToArray(),
+                _ => blue,
+            };
+            fixture.Add("cache", new CacheKey(0x104, (ulong)index), bytes);
+        }
+        fixture.Commit();
+        var path = Path.Combine(fixture.Root, "workspace.json");
+        using var model = new MainViewModel(Dispatcher.CurrentDispatcher, UiLanguage.SimplifiedChinese) { SourcePath = fixture.Source };
+        await model.ScanAsync();
+        await ShowOffscreenAsync(model, async window =>
+        {
+            SetOffscreenSize(window, 1366, 768);
+            var grid = (DataGrid)window.FindName("MediaGrid");
+            var density = (CheckBox)window.FindName("CompactRowsCheck");
+            var date = (DataGridTemplateColumn)window.FindName("CacheDateColumn");
+            var expand = (ToggleButton)window.FindName("ExpandPreviewButton");
+            var preview = (FrameworkElement)window.FindName("PreviewSurface");
+            var photo = model.Items.First(item => item.Extension == "PNG");
+            model.CurrentItem = photo;
+            foreach (var row in model.Items.Where(item => item.Extension == "PNG").Take(12)) { row.IsChecked = true; }
+            await model.CurrentPreview;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Assert.Equal(Visibility.Visible, date.Visibility);
+            var viewport = Descendants<ScrollContentPresenter>(grid).First();
+            var comfortable = Math.Floor(viewport.ActualHeight / grid.RowHeight);
+            RenderSampleWindow(window, model, "catalog-60-zh-CN.png");
+            density.IsChecked = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+            Assert.True(Math.Floor(viewport.ActualHeight / grid.RowHeight) > comfortable);
+            Assert.Same(photo, model.CurrentItem);
+            Assert.Equal(12, model.SelectedCount);
+            RenderSampleWindow(window, model, "compact-list-zh-CN.png");
+
+            var originalWidth = preview.ActualWidth;
+            var toggle = (IToggleProvider)new ToggleButtonAutomationPeer(expand).GetPattern(PatternInterface.Toggle);
+            toggle.Toggle();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+            Assert.False(grid.IsVisible);
+            Assert.True(preview.ActualWidth > originalWidth);
+            Assert.Same(photo, model.CurrentItem);
+            RenderSampleWindow(window, model, "expanded-preview-zh-CN.png");
+            var source = Assert.IsAssignableFrom<PresentationSource>(PresentationSource.FromVisual(expand));
+            var escape = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            expand.RaiseEvent(escape);
+            window.UpdateLayout();
+            Assert.True(escape.Handled);
+            Assert.False(expand.IsChecked);
+            Assert.True(grid.IsVisible);
+            Assert.InRange(Math.Abs(preview.ActualWidth - originalWidth), 0, 1);
+            Assert.Same(photo, model.CurrentItem);
+
+            toggle.Toggle();
+            SetOffscreenSize(window, 630, 480);
+            model.CategoryFilter = MediaCategory.Audio;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+            Assert.False(expand.IsChecked);
+            Assert.True(grid.IsVisible);
+            Assert.Equal(Visibility.Collapsed, date.Visibility);
+            Assert.Equal(12, model.SelectedCount);
+            var footer = (TextBlock)window.FindName("FooterSelectionText");
+            Assert.Contains(model.Text.Format("HiddenByFilters", 12), footer.Text);
+            Assert.Equal(TextTrimming.None, footer.TextTrimming);
+            Assert.True(viewport.ActualHeight >= grid.RowHeight);
+            RenderSampleWindow(window, model, "hidden-630-zh-CN.png");
+        }, layoutPath: path);
+        Assert.True(WorkspaceLayout.Load(path).CompactRows);
+        using var reopened = new MainViewModel(Dispatcher.CurrentDispatcher) { SourcePath = fixture.Source };
+        await ShowOffscreenAsync(reopened, window =>
+        {
+            Assert.True(((CheckBox)window.FindName("CompactRowsCheck")).IsChecked);
+            Assert.False(((ToggleButton)window.FindName("ExpandPreviewButton")).IsChecked);
+            return Task.CompletedTask;
+        }, layoutPath: path);
+    });
+
+    [Fact]
     public async Task MediaWorkspaceDocksFiltersOnDemandAndBulkChecksVisibleFiles()
     {
         await Wpf.Run(async () =>
@@ -98,8 +189,11 @@ public sealed partial class BrowsingWorkflowTests
         await Wpf.Run(async () =>
         {
             using var fixture = Media();
+            var layoutPath = Path.Combine(fixture.Root, "workspace.json");
+            File.WriteAllText(layoutPath, "{");
             using var viewModel = new MainViewModel(Dispatcher.CurrentDispatcher) { SourcePath = fixture.Source };
             await viewModel.ScanAsync();
+            double adjustedWidth = 0;
             await ShowOffscreenAsync(viewModel, async window =>
             {
                 SetOffscreenSize(window, 1350);
@@ -128,7 +222,7 @@ public sealed partial class BrowsingWorkflowTests
                 }
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
-                var adjustedWidth = column.ActualWidth;
+                adjustedWidth = column.ActualWidth;
                 Assert.True(adjustedWidth > originalWidth + 30);
 
                 window.Height += 15;
@@ -147,7 +241,10 @@ public sealed partial class BrowsingWorkflowTests
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
                 Assert.InRange(Math.Abs(column.ActualWidth - adjustedWidth), 0, 1);
-            });
+                SetOffscreenSize(window, 630);
+            }, layoutPath: layoutPath);
+            var layout = WorkspaceLayout.Load(layoutPath);
+            Assert.InRange(Math.Abs((preview ? layout.PreviewWidth ?? 0 : layout.FilterWidth) - adjustedWidth), 0, 1);
         });
     }
 
@@ -270,7 +367,13 @@ public sealed partial class BrowsingWorkflowTests
                 var grid = (DataGrid)window.FindName("MediaGrid");
                 var item = Assert.IsType<MediaItemViewModel>(grid.Items[0]);
                 item.IsChecked = true;
-                await viewModel.ExportSelectedAsync(fixture.Output);
+                var destination = Path.Combine(fixture.Root, "Recovered Telegram media from archive");
+                Directory.CreateDirectory(destination);
+                viewModel.ChooseExportFolder = () => destination;
+                await viewModel.ExportCommand.ExecuteAsync();
+                Assert.True(viewModel.HasExportFolder);
+                viewModel.Items.First(row => row.Extension != item.Extension).IsChecked = true;
+                viewModel.FormatFilter = item.Extension;
 
                 viewModel.SourcePath = Path.Combine(fixture.Root, "missing");
                 if (failedScan)
@@ -284,6 +387,8 @@ public sealed partial class BrowsingWorkflowTests
                 Assert.Equal(fixture.Source, viewModel.ActiveSourcePath);
                 Assert.True(viewModel.HasPendingSource);
                 Assert.True(((FrameworkElement)window.FindName("FiltersPane")).IsVisible);
+                Assert.True(((Button)window.FindName("ExportDestinationButton")).IsVisible);
+                Assert.Contains(viewModel.Text.Format("HiddenByFilters", 1), viewModel.SelectionSummary);
                 var viewport = Descendants<ScrollContentPresenter>(grid).First();
                 Assert.True(viewport.ActualHeight >= grid.RowHeight, $"Viewport {viewport.ActualHeight}, row {grid.RowHeight}");
                 var errorButton = (Button)window.FindName("CompactSourceErrorButton");
@@ -308,7 +413,8 @@ public sealed partial class BrowsingWorkflowTests
                 var checkBox = Descendants<CheckBox>(grid).First(box => ReferenceEquals(box.DataContext, item));
                 Assert.True(checkBox.IsEnabled);
                 checkBox.SetCurrentValue(CheckBox.IsCheckedProperty, false);
-                Assert.Equal(0, viewModel.SelectedCount);
+                Assert.Equal(1, viewModel.SelectedCount);
+                Assert.Contains(viewModel.Text.Format("HiddenByFilters", 1), viewModel.SelectionSummary);
             });
         });
     }

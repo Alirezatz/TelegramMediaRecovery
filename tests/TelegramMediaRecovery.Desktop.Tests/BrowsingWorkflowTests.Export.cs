@@ -325,11 +325,27 @@ public sealed partial class BrowsingWorkflowTests
                 Assert.Equal(newFolder, Path.GetDirectoryName(reopened.LastOutput));
                 Assert.Equal(1, picks);
 
+                var destination = (Button)window.FindName("ExportDestinationButton");
+                Assert.True(destination.IsVisible);
+                Assert.Equal("导出到 new exports", ((TextBlock)destination.Content).Text);
+                Assert.Equal($"导出到 {newFolder}", destination.ToolTip);
+                reopened.ChooseExportFolderWithInitialDirectory = initial =>
+                {
+                    Assert.Equal(newFolder, initial);
+                    return fixture.Output;
+                };
+                destination.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                await WaitUntilAsync(() => !reopened.IsBusy && reopened.ExportFolder == fixture.Output);
+                Assert.False(options.IsOpen);
+                Assert.Equal($"导出到 {fixture.Output}", destination.ToolTip);
+                Assert.Equal(newFolder, Path.GetDirectoryName(reopened.LastOutput));
+
                 ((Button)window.FindName("OptionsButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 ((Button)window.FindName("ClearExportFolderButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 await WaitUntilAsync(() => !reopened.IsBusy);
                 Assert.Empty(settings.Load());
                 Assert.Equal("首次导出时选择", folderText.Text);
+                Assert.False(destination.IsVisible);
             });
         });
     }

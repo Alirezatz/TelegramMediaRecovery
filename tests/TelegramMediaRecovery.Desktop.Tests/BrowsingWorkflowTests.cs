@@ -277,8 +277,8 @@ public sealed partial class BrowsingWorkflowTests
         }
     }
 
-    private static MainWindow CreateOffscreenWindow(MainViewModel viewModel, LanguagePreference? settings = null)
-        => new(viewModel, settings)
+    private static MainWindow CreateOffscreenWindow(MainViewModel viewModel, LanguagePreference? settings = null, string? layoutPath = null)
+        => new(viewModel, settings, layoutPath)
         {
             WindowStartupLocation = WindowStartupLocation.Manual,
             Left = -10000,
@@ -296,9 +296,9 @@ public sealed partial class BrowsingWorkflowTests
     }
 
     private static async Task ShowOffscreenAsync(MainViewModel viewModel, Func<MainWindow, Task> check,
-        LanguagePreference? settings = null)
+        LanguagePreference? settings = null, string? layoutPath = null)
     {
-        var window = CreateOffscreenWindow(viewModel, settings);
+        var window = CreateOffscreenWindow(viewModel, settings, layoutPath);
         try
         {
             var initialSize = new Size(window.Width, window.Height);
