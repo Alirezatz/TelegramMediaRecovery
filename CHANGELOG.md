@@ -6,14 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
 ### Added
 
-- Switch to a compact file list and expand image, animation and video previews. The desktop app remembers row density and pane widths.
+- Choose **More options → Compact file list** to see more rows. The desktop app remembers row density and pane widths.
+- Expand image, animation and video previews and press **Esc** to restore the layout.
 - See active filters above the results and estimated cache dates in wide lists.
 
 ### Changed
 
-- Keep hidden checks visible in the export summary on narrow screens. Click the saved folder name to change the destination.
+- Hover over the saved export folder beside **Export checked** to see its full path, or click it to change the destination.
+- The desktop start screen explains that scanning leaves the source folder unchanged.
+
+### Fixed
+
+- Keep the count of checked files hidden by browsing filters visible on narrow screens, even when the estimated export size wraps.
 
 ## [1.3.0] - 2026-12-14
 
